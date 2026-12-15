@@ -1,0 +1,67 @@
+# Dependencies
+node_modules/
+
+# Build outputs
+dist/
+build/
+*.local
+
+# Environment files (keep .env.example if exists)
+.env
+.env.local
+.env.*.local
+.env.production
+
+# IDE / Editor
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+npm-debug.log*
+pnpm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Testing
+coverage/
+.nyc_output/
+
+# Capacitor / Android build artifacts (keep android/ folder, ignore build outputs)
+android/.gradle/
+android/.idea/
+android/gradle.properties
+android/local.properties
+android/app/build/
+android/app/.cxx/
+android/app/src/main/assets/public/
+android/capacitor-cordova-android-plugins/build/
+android/build/
+android/captures/
+android/*.apk
+
+# Gradle
+.gradle/
+**/gradle/wrapper/*.jar
+!**/gradle/wrapper/gradle-wrapper.jar
+
+# Capacitor
+capacitor.config.json
+
+# Misc
+*.pem
+*.key
+*.cert
+
+# TypeScript cache
+*.tsbuildinfo
+
+# Vite
+.vite/
