@@ -4,6 +4,7 @@ import {
   AlertTriangle,
   ArrowDownLeft,
   ArrowUpRight,
+  CalendarClock,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
@@ -32,7 +33,12 @@ import { useTheme } from '../../contexts/ThemeContext'
 import { db } from '../../lib/db'
 import type { CurrencyCode } from '../../types/database'
 import { formatCurrency } from '../../utils/currency'
-import { getCurrentPrimaPeriod, MONTH_NAMES_ES } from '../../utils/dates'
+import {
+  formatShortDate,
+  getCurrentPrimaPeriod,
+  getTodayIso,
+  MONTH_NAMES_ES,
+} from '../../utils/dates'
 
 const SHORT_MONTHS = [
   'Ene',
@@ -97,6 +103,19 @@ export function DashboardView() {
               .where('household_id')
               .equals(householdId)
               .sortBy('name')
+          : [],
+      [householdId],
+      [],
+    ) ?? []
+
+  const scheduledPayments =
+    useLiveQuery(
+      () =>
+        householdId
+          ? db.scheduled_payments
+              .where('household_id')
+              .equals(householdId)
+              .sortBy('due_date')
           : [],
       [householdId],
       [],
@@ -303,6 +322,64 @@ export function DashboardView() {
       })
       .sort((a, b) => b.restante - a.restante)
   }, [debts])
+
+  // Próximos vencimientos (vencidos o próximos 7 días: pagos recurrentes + cuotas de deudas)
+  const upcomingReminders = useMemo(() => {
+    const todayIso = getTodayIso()
+    const [ty, tm, td] = todayIso.split('-').map(Number)
+    const limitDate = new Date(ty, tm - 1, td + 7)
+    const limitIso = `${limitDate.getFullYear()}-${String(limitDate.getMonth() + 1).padStart(2, '0')}-${String(limitDate.getDate()).padStart(2, '0')}`
+
+    const list: {
+      id: string
+      title: string
+      dueDate: string
+      amount: number
+      isOverdue: boolean
+      kind: 'fixed' | 'debt'
+    }[] = []
+
+    for (const p of scheduledPayments) {
+      if (p.status !== 'pending') continue
+      if (p.due_date <= limitIso) {
+        list.push({
+          id: `sched-${p.id}`,
+          title: p.title,
+          dueDate: p.due_date,
+          amount: p.amount,
+          isOverdue: p.due_date < todayIso,
+          kind: 'fixed',
+        })
+      }
+    }
+
+    for (const d of debts) {
+      if (d.status !== 'active' || d.remaining_balance <= 0) continue
+      const daysInMonth = new Date(ty, tm, 0).getDate()
+      const clampedDay = Math.min(Math.max(1, d.due_day), daysInMonth)
+      let due = new Date(ty, tm - 1, clampedDay)
+      if (due < new Date(ty, tm - 1, td)) {
+        const nextMonthDays = new Date(ty, tm + 1, 0).getDate()
+        due = new Date(ty, tm, Math.min(Math.max(1, d.due_day), nextMonthDays))
+      }
+      const dueIso = `${due.getFullYear()}-${String(due.getMonth() + 1).padStart(2, '0')}-${String(due.getDate()).padStart(2, '0')}`
+      if (dueIso <= limitIso) {
+        list.push({
+          id: `debt-${d.id}`,
+          title: `Cuota ${d.name}`,
+          dueDate: dueIso,
+          amount:
+            d.minimum_payment > 0
+              ? Math.min(d.minimum_payment, d.remaining_balance)
+              : d.remaining_balance,
+          isOverdue: false,
+          kind: 'debt',
+        })
+      }
+    }
+
+    return list.sort((a, b) => a.dueDate.localeCompare(b.dueDate))
+  }, [scheduledPayments, debts])
 
   const semaphoreStatus =
     kpis.income === 0
@@ -590,6 +667,87 @@ export function DashboardView() {
           </div>
         </section>
       </div>
+
+      {/* Tarjeta de Próximos vencimientos (7 días) */}
+      {upcomingReminders.length > 0 && (
+        <section
+          className="rounded-2xl border p-4"
+          style={{
+            borderColor: 'var(--color-border-primary)',
+            backgroundColor: 'var(--color-bg-card)',
+          }}
+        >
+          <div className="mb-3 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <CalendarClock
+                className="h-4 w-4"
+                style={{ color: 'var(--color-amber)' }}
+              />
+              <h3
+                className="text-sm font-bold"
+                style={{ color: 'var(--color-text-primary)' }}
+              >
+                Próximos vencimientos (7 días)
+              </h3>
+            </div>
+            <span
+              className="rounded-full px-2.5 py-0.5 text-[11px] font-semibold"
+              style={{
+                backgroundColor: 'var(--color-amber-bg)',
+                color: 'var(--color-amber-text)',
+              }}
+            >
+              {upcomingReminders.length}{' '}
+              {upcomingReminders.length === 1 ? 'pendiente' : 'pendientes'}
+            </span>
+          </div>
+
+          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            {upcomingReminders.slice(0, 6).map((item) => (
+              <div
+                key={item.id}
+                className="flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs"
+                style={{
+                  borderColor: item.isOverdue
+                    ? 'var(--color-rose-light)'
+                    : 'var(--color-border-primary)',
+                  backgroundColor: item.isOverdue
+                    ? 'var(--color-rose-bg)'
+                    : 'var(--color-bg-tertiary)',
+                }}
+              >
+                <div className="min-w-0">
+                  <p
+                    className="truncate font-semibold"
+                    style={{ color: 'var(--color-text-primary)' }}
+                  >
+                    {item.title}
+                  </p>
+                  <p
+                    className="text-[10px]"
+                    style={{
+                      color: item.isOverdue
+                        ? 'var(--color-rose-text)'
+                        : 'var(--color-text-tertiary)',
+                    }}
+                  >
+                    {item.isOverdue ? 'Vencido · ' : ''}
+                    {formatShortDate(item.dueDate)}
+                  </p>
+                </div>
+                <span
+                  className="shrink-0 font-bold tabular-nums"
+                  style={{ color: 'var(--color-text-primary)' }}
+                >
+                  {item.amount > 0
+                    ? formatCurrency(item.amount, currency)
+                    : 'Por definir'}
+                </span>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* Gráfico 1: Evolución mensual (últimos 6 meses) */}
       <section className="rounded-2xl border bg-slate-900/80 p-4 sm:p-5" style={{ borderColor: 'var(--color-border-primary)', backgroundColor: 'var(--color-bg-card)' }}>

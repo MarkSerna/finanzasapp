@@ -72,7 +72,7 @@ const NAV_ITEMS: NavItem[] = [
   { id: 'debts', label: 'Deudas', shortLabel: 'Deudas', section: 'finanzas', icon: CreditCard },
   { id: 'budgets', label: 'Presupuestos', shortLabel: 'Presup.', section: 'finanzas', icon: PieChart },
   { id: 'grocery', label: 'Calculadora Mercado', shortLabel: 'Mercado', section: 'finanzas', icon: ShoppingCart },
-  { id: 'prima', label: 'Prima y Pendientes', shortLabel: 'Prima', section: 'finanzas', icon: Sparkles },
+  { id: 'prima', label: 'Fijos y Prima', shortLabel: 'Fijos', section: 'finanzas', icon: Sparkles },
   { id: 'advisor', label: 'Asesor IA', shortLabel: 'IA', section: 'ia', icon: Bot },
   { id: 'household', label: 'Hogar Compartido', shortLabel: 'Hogar', section: 'sistema', icon: Users },
   { id: 'categories', label: 'Categorías y Titulares', shortLabel: 'Categ.', section: 'sistema', icon: Tag },
