@@ -131,3 +131,31 @@ export interface Budget {
   created_at: string
   updated_at: string
 }
+
+export interface GroceryTrip {
+  id: string
+  household_id: string
+  user_id: string
+  member_id: string | null
+  store_name: string
+  trip_date: string
+  total_amount: number
+  transaction_id: string | null
+  notes: string
+  created_at: string
+  updated_at: string
+}
+
+export interface GroceryItem {
+  id: string
+  trip_id: string
+  household_id: string
+  user_id: string
+  product_name: string
+  normalized_name: string
+  quantity: number
+  unit_price: number
+  total_price: number
+  created_at: string
+  updated_at: string
+}

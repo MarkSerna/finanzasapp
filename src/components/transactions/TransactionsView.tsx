@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import {
   ArrowDownLeft,
@@ -28,6 +28,7 @@ import type {
   Transaction,
   TransactionType,
 } from '../../types/database'
+import { confirmDialog, notifySuccess } from '../../utils/alerts'
 import { formatCurrency } from '../../utils/currency'
 import {
   formatShortDate,
@@ -46,6 +47,35 @@ const ANT_PRESETS = [
   { label: 'Domicilio', amount: 15000 },
   { label: 'Transporte corto', amount: 12000 },
   { label: 'Antojo / Otros', amount: 10000 },
+]
+
+const TX_FUNDS_STORAGE_KEY = 'finanzas-tx-selected-funds-v1'
+
+const DEFAULT_SELECTED_FUNDS: Record<FundType, boolean> = {
+  salary: true,
+  extra: true,
+  prima: false,
+}
+
+function loadSelectedFunds(): Record<FundType, boolean> {
+  try {
+    const raw = window.localStorage.getItem(TX_FUNDS_STORAGE_KEY)
+    if (!raw) return DEFAULT_SELECTED_FUNDS
+    const parsed = JSON.parse(raw) as Partial<Record<FundType, boolean>>
+    return {
+      salary: typeof parsed.salary === 'boolean' ? parsed.salary : true,
+      extra: typeof parsed.extra === 'boolean' ? parsed.extra : true,
+      prima: typeof parsed.prima === 'boolean' ? parsed.prima : false,
+    }
+  } catch {
+    return DEFAULT_SELECTED_FUNDS
+  }
+}
+
+const FUND_OPTIONS: { id: FundType; label: string }[] = [
+  { id: 'salary', label: 'Salario' },
+  { id: 'extra', label: 'Extra' },
+  { id: 'prima', label: 'Prima' },
 ]
 
 interface TxFormState {
@@ -132,9 +162,26 @@ export function TransactionsView() {
   // Filtros
   const [search, setSearch] = useState('')
   const [filterType, setFilterType] = useState<'all' | TransactionType>('all')
-  const [filterFund, setFilterFund] = useState<'all' | FundType>('all')
+  const [selectedFunds, setSelectedFunds] = useState<Record<FundType, boolean>>(
+    () => loadSelectedFunds(),
+  )
   const [filterMember, setFilterMember] = useState<string>('all')
   const [onlyAnt, setOnlyAnt] = useState(false)
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(
+        TX_FUNDS_STORAGE_KEY,
+        JSON.stringify(selectedFunds),
+      )
+    } catch {
+      // ignorar
+    }
+  }, [selectedFunds])
+
+  const toggleFund = (fund: FundType) => {
+    setSelectedFunds((prev) => ({ ...prev, [fund]: !prev[fund] }))
+  }
 
   // Modal principal
   const [modalOpen, setModalOpen] = useState(false)
@@ -162,7 +209,7 @@ export function TransactionsView() {
     const q = search.trim().toLowerCase()
     return transactions.filter((tx) => {
       if (filterType !== 'all' && tx.type !== filterType) return false
-      if (filterFund !== 'all' && tx.fund_type !== filterFund) return false
+      if (!selectedFunds[tx.fund_type]) return false
       if (filterMember !== 'all') {
         if (filterMember === 'shared' && tx.member_id !== null) return false
         if (filterMember !== 'shared' && tx.member_id !== filterMember) return false
@@ -181,7 +228,7 @@ export function TransactionsView() {
   }, [
     transactions,
     filterType,
-    filterFund,
+    selectedFunds,
     filterMember,
     onlyAnt,
     search,
@@ -308,10 +355,15 @@ export function TransactionsView() {
 
   const handleDelete = async (tx: Transaction) => {
     if (!user || !householdId) return
-    if (!window.confirm(`¿Eliminar "${tx.description}" por ${formatCurrency(tx.amount, currency)}?`)) {
-      return
-    }
+    const ok = await confirmDialog({
+      title: '¿Eliminar transacción?',
+      text: `Se eliminará "${tx.description}" por ${formatCurrency(tx.amount, currency)}. Esta acción no se puede deshacer.`,
+      confirmText: 'Sí, eliminar',
+      icon: 'warning',
+    })
+    if (!ok) return
     await deleteTransaction({ householdId, userId: user.id }, tx.id)
+    notifySuccess('Transacción eliminada', tx.description)
   }
 
   return (
@@ -378,7 +430,7 @@ export function TransactionsView() {
 
       {/* Barra de filtros + Exportar */}
       <div className="rounded-2xl border p-3.5" style={{ borderColor: 'var(--color-border-primary)', backgroundColor: 'var(--color-bg-secondary)' }}>
-        <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-5">
+        <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
           <div className="relative lg:col-span-2">
             <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2" style={{ color: 'var(--color-text-muted)' }} />
             <input
@@ -386,7 +438,8 @@ export function TransactionsView() {
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Buscar por descripción, categoría o deuda..."
-              className="w-full rounded-xl border py-2 pr-3 pl-9 text-xs placeholder-slate-500 focus:border-emerald-500 focus:outline-none input"
+              className="w-full rounded-xl border py-2 pr-3 pl-10 text-xs placeholder-slate-500 focus:border-emerald-500 focus:outline-none input"
+              style={{ paddingLeft: '2.4rem' }}
             />
           </div>
 
@@ -399,17 +452,6 @@ export function TransactionsView() {
             <option value="income">Ingresos</option>
             <option value="expense">Gastos</option>
             <option value="debt_payment">Abonos a deuda</option>
-          </select>
-
-          <select
-            value={filterFund}
-            onChange={(e) => setFilterFund(e.target.value as 'all' | FundType)}
-            className="w-full rounded-xl border px-3 py-2 text-xs focus:border-emerald-500 focus:outline-none select"
-          >
-            <option value="all">Todos los fondos</option>
-            <option value="salary">Salario</option>
-            <option value="prima">Prima</option>
-            <option value="extra">Extra</option>
           </select>
 
           <select
@@ -427,20 +469,65 @@ export function TransactionsView() {
           </select>
         </div>
 
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t pt-3" style={{ borderColor: 'var(--color-border-primary)' }}>
-          <button
-            type="button"
-            onClick={() => setOnlyAnt((prev) => !prev)}
-            className="inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors"
-            style={{
-              borderColor: onlyAnt ? 'var(--color-amber-light)' : 'var(--color-border-primary)',
-              backgroundColor: onlyAnt ? 'var(--color-amber-bg)' : 'var(--color-bg-secondary)',
-              color: onlyAnt ? 'var(--color-amber-text)' : 'var(--color-text-tertiary)',
-            }}
-          >
-            <Filter className="h-3.5 w-3.5" />
-            Solo gastos hormiga
-          </button>
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2.5 border-t pt-3" style={{ borderColor: 'var(--color-border-primary)' }}>
+          <div className="flex flex-wrap items-center gap-2">
+            <span
+              className="text-[11px] font-semibold"
+              style={{ color: 'var(--color-text-tertiary)' }}
+            >
+              Fondos:
+            </span>
+            {FUND_OPTIONS.map((fund) => {
+              const checked = selectedFunds[fund.id]
+              return (
+                <label
+                  key={fund.id}
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors select-none"
+                  style={{
+                    borderColor: checked
+                      ? fund.id === 'prima'
+                        ? 'var(--color-amber-light)'
+                        : 'var(--color-emerald-light)'
+                      : 'var(--color-border-primary)',
+                    backgroundColor: checked
+                      ? fund.id === 'prima'
+                        ? 'var(--color-amber-bg)'
+                        : 'var(--color-emerald-bg)'
+                      : 'var(--color-bg-tertiary)',
+                    color: checked
+                      ? fund.id === 'prima'
+                        ? 'var(--color-amber-text)'
+                        : 'var(--color-emerald-text)'
+                      : 'var(--color-text-tertiary)',
+                  }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={checked}
+                    onChange={() => toggleFund(fund.id)}
+                    className={`h-3.5 w-3.5 rounded ${
+                      fund.id === 'prima' ? 'accent-amber-500' : 'accent-emerald-500'
+                    }`}
+                  />
+                  <span>{fund.label}</span>
+                </label>
+              )
+            })}
+
+            <button
+              type="button"
+              onClick={() => setOnlyAnt((prev) => !prev)}
+              className="inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors"
+              style={{
+                borderColor: onlyAnt ? 'var(--color-amber-light)' : 'var(--color-border-primary)',
+                backgroundColor: onlyAnt ? 'var(--color-amber-bg)' : 'var(--color-bg-secondary)',
+                color: onlyAnt ? 'var(--color-amber-text)' : 'var(--color-text-tertiary)',
+              }}
+            >
+              <Filter className="h-3.5 w-3.5" />
+              Solo gastos hormiga
+            </button>
+          </div>
 
           <div className="flex items-center gap-2">
             <button
@@ -619,27 +706,33 @@ export function TransactionsView() {
                     { id: 'income', label: 'Ingreso' },
                     { id: 'debt_payment', label: 'Abono deuda' },
                   ] as const
-                ).map((item) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() =>
-                      setForm((prev) => ({
-                        ...prev,
-                        type: item.id,
-                        category_id: '',
-                        debt_id: item.id === 'debt_payment' ? prev.debt_id : '',
-                      }))
-                    }
-                    className={`rounded-lg py-2 text-xs font-semibold transition-colors ${
-                      form.type === item.id
-                        ? 'bg-emerald-500 text-slate-950'
-                        : 'text-slate-400 hover:text-white'
-                    }`}
-                  >
-                    {item.label}
-                  </button>
-                ))}
+                ).map((item) => {
+                  const typeColors = {
+                    income: { active: 'bg-emerald-500 text-slate-950', inactive: 'text-slate-400 hover:text-white' },
+                    expense: { active: 'bg-rose-500 text-white', inactive: 'text-slate-400 hover:text-white' },
+                    debt_payment: { active: 'bg-indigo-500 text-white', inactive: 'text-slate-400 hover:text-white' },
+                  };
+                  const colors = typeColors[item.id as keyof typeof typeColors];
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() =>
+                        setForm((prev) => ({
+                          ...prev,
+                          type: item.id,
+                          category_id: '',
+                          debt_id: item.id === 'debt_payment' ? prev.debt_id : '',
+                        }))
+                      }
+                      className={`rounded-lg py-2 text-xs font-semibold transition-colors ${
+                        form.type === item.id ? colors.active : colors.inactive
+                      }`}
+                    >
+                      {item.label}
+                    </button>
+                  );
+                })}
               </div>
 
               <div className="grid gap-3 sm:grid-cols-2">

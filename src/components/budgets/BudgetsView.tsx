@@ -16,6 +16,7 @@ import { useTheme } from '../../contexts/ThemeContext'
 import { db } from '../../lib/db'
 import { deleteBudget, saveBudget } from '../../services/financeService'
 import type { Budget, CurrencyCode } from '../../types/database'
+import { confirmDialog, notifySuccess } from '../../utils/alerts'
 import { formatCurrency } from '../../utils/currency'
 import { MONTH_NAMES_ES } from '../../utils/dates'
 import { getCategoryIcon } from '../../utils/icons'
@@ -147,8 +148,15 @@ export function BudgetsView() {
   const handleDelete = async (budget: Budget) => {
     if (!user || !householdId) return
     const catName = categoryMap.get(budget.category_id)?.name ?? 'categoría'
-    if (!window.confirm(`¿Eliminar el presupuesto de ${catName}?`)) return
+    const ok = await confirmDialog({
+      title: '¿Eliminar presupuesto?',
+      text: `Se quitará el límite mensual asignado a "${catName}".`,
+      confirmText: 'Sí, eliminar',
+      icon: 'warning',
+    })
+    if (!ok) return
     await deleteBudget({ householdId, userId: user.id }, budget.id)
+    notifySuccess('Presupuesto eliminado', catName)
   }
 
   return (

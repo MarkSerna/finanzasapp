@@ -43,7 +43,7 @@ export function SyncProvider({ children }: { children: ReactNode }) {
     ) ?? 0
 
   const syncMeta = useLiveQuery(
-    () => (householdId ? db.sync_meta.get(householdId) : undefined),
+    () => (householdId ? db.household_sync_meta.get(householdId) : undefined),
     [householdId],
   )
 
@@ -147,6 +147,26 @@ export function SyncProvider({ children }: { children: ReactNode }) {
           event: '*',
           schema: 'public',
           table: 'household_members',
+          filter: `household_id=eq.${householdId}`,
+        },
+        scheduleSync,
+      )
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'grocery_trips',
+          filter: `household_id=eq.${householdId}`,
+        },
+        scheduleSync,
+      )
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'grocery_items',
           filter: `household_id=eq.${householdId}`,
         },
         scheduleSync,

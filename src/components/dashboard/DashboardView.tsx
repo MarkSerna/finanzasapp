@@ -253,7 +253,15 @@ export function DashboardView() {
       else slot.gastos += tx.amount
     }
 
-    return slots
+    // Mostrar desde el primer mes con actividad (sin meses vacíos a la izquierda),
+    // conservando siempre al menos el mes seleccionado.
+    const firstActiveIndex = slots.findIndex(
+      (s) => s.ingresos > 0 || s.gastos > 0,
+    )
+    if (firstActiveIndex === -1) {
+      return [slots[slots.length - 1]]
+    }
+    return slots.slice(firstActiveIndex)
   }, [transactions, year, month, onlySalaryFund])
 
   // Gráfico 2: Distribución de gastos por categoría (Dona)
@@ -589,7 +597,13 @@ export function DashboardView() {
           <div className="flex items-center gap-2">
             <TrendingUp className="h-4 w-4" style={{ color: 'var(--color-emerald)' }} />
             <h3 className="text-sm font-bold" style={{ color: 'var(--color-text-primary)' }}>
-              Evolución Mensual: Ingresos vs. Gastos (Últimos 6 meses)
+              Evolución Mensual: Ingresos vs. Gastos (
+              {sixMonthData.length === 1
+                ? sixMonthData[0].label
+                : sixMonthData.length < 6
+                  ? `Desde ${sixMonthData[0].label} · ${sixMonthData.length} meses`
+                  : 'Últimos 6 meses'}
+              )
             </h3>
           </div>
         </div>
@@ -614,13 +628,35 @@ export function DashboardView() {
                 }
               />
               <Tooltip
-                contentStyle={{
-                  backgroundColor: chartColors.tooltipBg,
-                  borderColor: chartColors.tooltipBorder,
-                  borderRadius: '0.75rem',
-                  fontSize: '12px',
-                  color: chartColors.tooltipText,
+                cursor={{
+                  fill:
+                    resolvedTheme === 'dark'
+                      ? 'rgba(148, 163, 184, 0.08)'
+                      : 'rgba(15, 23, 42, 0.04)',
+                  radius: 8,
                 }}
+                position={{ y: 2 }}
+                wrapperStyle={{ pointerEvents: 'none', zIndex: 20 }}
+                contentStyle={{
+                  backgroundColor:
+                    resolvedTheme === 'dark'
+                      ? 'rgba(15, 23, 42, 0.88)'
+                      : 'rgba(255, 255, 255, 0.92)',
+                  borderColor: chartColors.tooltipBorder,
+                  borderRadius: '0.625rem',
+                  padding: '6px 10px',
+                  fontSize: '11px',
+                  lineHeight: '1.35',
+                  color: chartColors.tooltipText,
+                  backdropFilter: 'blur(8px)',
+                  boxShadow: '0 4px 12px rgba(0, 0, 0, 0.08)',
+                }}
+                labelStyle={{
+                  fontWeight: 700,
+                  marginBottom: '2px',
+                  fontSize: '11px',
+                }}
+                itemStyle={{ padding: '1px 0', fontSize: '11px' }}
                 formatter={(value) => formatCurrency(Number(value ?? 0), currency)}
               />
               <Legend wrapperStyle={{ fontSize: '12px', color: chartColors.axisTick }} />
@@ -628,12 +664,14 @@ export function DashboardView() {
                 dataKey="ingresos"
                 name="Ingresos"
                 fill={chartColors.incomeBar}
+                maxBarSize={68}
                 radius={[6, 6, 0, 0]}
               />
               <Bar
                 dataKey="gastos"
                 name="Gastos"
                 fill={chartColors.expenseBar}
+                maxBarSize={68}
                 radius={[6, 6, 0, 0]}
               />
             </BarChart>
@@ -673,13 +711,21 @@ export function DashboardView() {
                       ))}
                     </Pie>
                     <Tooltip
+                      wrapperStyle={{ pointerEvents: 'none', zIndex: 20 }}
                       contentStyle={{
-                        backgroundColor: chartColors.tooltipBg,
+                        backgroundColor:
+                          resolvedTheme === 'dark'
+                            ? 'rgba(15, 23, 42, 0.88)'
+                            : 'rgba(255, 255, 255, 0.92)',
                         borderColor: chartColors.tooltipBorder,
-                        borderRadius: '0.75rem',
-                        fontSize: '12px',
+                        borderRadius: '0.625rem',
+                        padding: '6px 10px',
+                        fontSize: '11px',
                         color: chartColors.tooltipText,
+                        backdropFilter: 'blur(8px)',
+                        boxShadow: '0 4px 12px rgba(0, 0, 0, 0.08)',
                       }}
+                      itemStyle={{ padding: '1px 0', fontSize: '11px' }}
                       formatter={(value) =>
                         formatCurrency(Number(value ?? 0), currency)
                       }
@@ -757,13 +803,27 @@ export function DashboardView() {
                     axisLine={{ stroke: chartColors.axisLine }}
                   />
                   <Tooltip
-                    contentStyle={{
-                      backgroundColor: chartColors.tooltipBg,
-                      borderColor: chartColors.tooltipBorder,
-                      borderRadius: '0.75rem',
-                      fontSize: '12px',
-                      color: chartColors.tooltipText,
+                    cursor={{
+                      fill:
+                        resolvedTheme === 'dark'
+                          ? 'rgba(148, 163, 184, 0.08)'
+                          : 'rgba(15, 23, 42, 0.04)',
                     }}
+                    wrapperStyle={{ pointerEvents: 'none', zIndex: 20 }}
+                    contentStyle={{
+                      backgroundColor:
+                        resolvedTheme === 'dark'
+                          ? 'rgba(15, 23, 42, 0.88)'
+                          : 'rgba(255, 255, 255, 0.92)',
+                      borderColor: chartColors.tooltipBorder,
+                      borderRadius: '0.625rem',
+                      padding: '6px 10px',
+                      fontSize: '11px',
+                      color: chartColors.tooltipText,
+                      backdropFilter: 'blur(8px)',
+                      boxShadow: '0 4px 12px rgba(0, 0, 0, 0.08)',
+                    }}
+                    itemStyle={{ padding: '1px 0', fontSize: '11px' }}
                     formatter={(value) =>
                       formatCurrency(Number(value ?? 0), currency)
                     }

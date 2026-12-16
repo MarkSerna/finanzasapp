@@ -30,8 +30,6 @@ import {
   getCategoryIcon,
 } from '../../utils/icons'
 
-import { SharedHouseholdPanel } from '../household/SharedHouseholdPanel'
-
 export function CategoriesAndHouseholdView() {
   const { user, profile, householdId, updateCurrency } = useAuth()
   const { resolvedTheme: _resolvedTheme } = useTheme()
@@ -130,9 +128,6 @@ export function CategoriesAndHouseholdView() {
 
   return (
     <div className="space-y-6">
-      {/* SECCIÓN 0: HOGAR COMPARTIDO (INVITACIÓN / VINCULACIÓN) */}
-      <SharedHouseholdPanel />
-
       {/* SECCIÓN 1: TITULARES DEL HOGAR */}
       <section className="rounded-2xl border p-5" style={{ borderColor: 'var(--color-border-primary)', backgroundColor: 'var(--color-bg-card)' }}>
         <div className="mb-3 flex items-center gap-2">

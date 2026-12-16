@@ -9,7 +9,8 @@
     "lint": "oxlint",
     "preview": "vite preview",
     "android:sync": "pnpm build && npx cap sync android",
-    "android:open": "pnpm exec cap open android"
+    "android:open": "pnpm exec cap open android",
+    "android:release": "node scripts/publish-apk.mjs"
   },
   "dependencies": {
     "@capacitor/android": "^7.6.11",
@@ -20,6 +21,7 @@
     "dexie": "^4.4.7",
     "dexie-react-hooks": "^4.4.0",
     "lucide-react": "^1.91.0",
+    "oura-ui": "^1.0.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "recharts": "^3.11.3"

@@ -3,6 +3,8 @@ import type {
   Budget,
   Category,
   Debt,
+  GroceryItem,
+  GroceryTrip,
   HouseholdMember,
   ScheduledPayment,
   Transaction,
@@ -15,6 +17,8 @@ export type SyncTableName =
   | 'transactions'
   | 'scheduled_payments'
   | 'budgets'
+  | 'grocery_trips'
+  | 'grocery_items'
 
 export type SyncOperation = 'upsert' | 'delete'
 
@@ -44,8 +48,10 @@ class FinanzasAppDB extends Dexie {
   transactions!: EntityTable<Transaction, 'id'>
   scheduled_payments!: EntityTable<ScheduledPayment, 'id'>
   budgets!: EntityTable<Budget, 'id'>
+  grocery_trips!: EntityTable<GroceryTrip, 'id'>
+  grocery_items!: EntityTable<GroceryItem, 'id'>
   sync_queue!: EntityTable<SyncQueueItem, 'id'>
-  sync_meta!: EntityTable<SyncMeta, 'household_id'>
+  household_sync_meta!: EntityTable<SyncMeta, 'household_id'>
 
   constructor() {
     super('FinanzasAppDB')
@@ -73,7 +79,25 @@ class FinanzasAppDB extends Dexie {
       budgets:
         'id, household_id, user_id, category_id, [household_id+year+month], updated_at',
       sync_queue: '++id, household_id, user_id, table, record_id, created_at',
-      sync_meta: 'household_id',
+      sync_meta: null,
+      household_sync_meta: 'household_id',
+    })
+
+    this.version(3).stores({
+      household_members: 'id, household_id, user_id, name, updated_at',
+      categories: 'id, household_id, user_id, type, name, updated_at',
+      debts: 'id, household_id, user_id, member_id, status, due_day, updated_at',
+      transactions:
+        'id, household_id, user_id, member_id, category_id, debt_id, type, fund_type, is_ant_expense, transaction_date, updated_at',
+      scheduled_payments:
+        'id, household_id, user_id, member_id, category_id, debt_id, status, due_date, updated_at',
+      budgets:
+        'id, household_id, user_id, category_id, [household_id+year+month], updated_at',
+      grocery_trips: 'id, household_id, user_id, store_name, trip_date, updated_at',
+      grocery_items:
+        'id, trip_id, household_id, user_id, normalized_name, updated_at',
+      sync_queue: '++id, household_id, user_id, table, record_id, created_at',
+      household_sync_meta: 'household_id',
     })
   }
 }

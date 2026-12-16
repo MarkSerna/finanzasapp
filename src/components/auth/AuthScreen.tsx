@@ -1,10 +1,9 @@
 import { useState, type FormEvent } from 'react'
 import {
-  AlertTriangle,
   ArrowRight,
-  CheckCircle2,
   Eye,
   EyeOff,
+  KeyRound,
   Loader2,
   Lock,
   Mail,
@@ -12,6 +11,7 @@ import {
   User,
   Wallet,
 } from 'lucide-react'
+import { Alert, AlertDialog, AlertDialogContent } from '../ui'
 import { useAuth } from '../../contexts/AuthContext'
 import type { CurrencyCode } from '../../types/database'
 import { CURRENCY_CONFIGS } from '../../utils/currency'
@@ -20,15 +20,23 @@ type AuthMode = 'login' | 'register'
 
 export function AuthScreen() {
   const { signIn, signUp, isConfigured } = useAuth()
-  const [mode, setMode] = useState<AuthMode>('login')
+  const initialInviteFromUrl =
+    typeof window !== 'undefined'
+      ? new URLSearchParams(window.location.search).get('invite')?.trim() ?? ''
+      : ''
+  const [mode, setMode] = useState<AuthMode>(
+    initialInviteFromUrl ? 'register' : 'login',
+  )
   const [fullName, setFullName] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [currency, setCurrency] = useState<CurrencyCode>('COP')
+  const [inviteCode, setInviteCode] = useState(initialInviteFromUrl.toUpperCase())
   const [showPassword, setShowPassword] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const [infoMessage, setInfoMessage] = useState<string | null>(null)
+  const [errorDialogOpen, setErrorDialogOpen] = useState(false)
 
   const handleModeChange = (nextMode: AuthMode) => {
     setMode(nextMode)
@@ -43,16 +51,19 @@ export function AuthScreen() {
 
     if (!email.trim() || !password) {
       setErrorMessage('Ingresa tu correo electrónico y contraseña.')
+      setErrorDialogOpen(true)
       return
     }
 
     if (mode === 'register') {
       if (fullName.trim().length < 2) {
         setErrorMessage('Ingresa tu nombre completo.')
+        setErrorDialogOpen(true)
         return
       }
       if (password.length < 6) {
         setErrorMessage('La contraseña debe tener al menos 6 caracteres.')
+        setErrorDialogOpen(true)
         return
       }
     }
@@ -63,6 +74,7 @@ export function AuthScreen() {
         const result = await signIn(email, password)
         if (result.error) {
           setErrorMessage(result.error)
+          setErrorDialogOpen(true)
         }
       } else {
         const result = await signUp({
@@ -70,9 +82,11 @@ export function AuthScreen() {
           password,
           fullName,
           currency,
+          inviteCode: inviteCode.trim() || undefined,
         })
         if (result.error) {
           setErrorMessage(result.error)
+          setErrorDialogOpen(true)
         } else if (result.needsEmailConfirmation) {
           setInfoMessage(
             'Cuenta creada con éxito. Revisa tu bandeja de entrada para confirmar tu correo antes de iniciar sesión.',
@@ -114,20 +128,21 @@ export function AuthScreen() {
 
         {/* Aviso si .env aún no está configurado */}
         {!isConfigured && (
-          <div className="mb-5 flex items-start gap-3 rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-left text-xs text-amber-200">
-            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
-            <div>
-              <p className="font-semibold text-amber-100">
-                Falta configurar Supabase (.env)
-              </p>
-              <p className="mt-1 text-amber-200/80">
-                Copia <code className="rounded bg-amber-950/60 px-1 py-0.5">.env.example</code> a{' '}
-                <code className="rounded bg-amber-950/60 px-1 py-0.5">.env</code> y agrega tu{' '}
-                <code className="rounded bg-amber-950/60 px-1 py-0.5">VITE_SUPABASE_URL</code> y{' '}
-                <code className="rounded bg-amber-950/60 px-1 py-0.5">VITE_SUPABASE_ANON_KEY</code>.
-              </p>
-            </div>
-          </div>
+          <Alert
+            variant="warning"
+            title="Configuración pendiente"
+            description={
+              <>
+                <p className="font-semibold">Falta configurar Supabase (.env)</p>
+                <p className="mt-1 text-xs opacity-80">
+                  Copia <code className="rounded bg-black/20 px-1 py-0.5">.env.example</code> a{' '}
+                  <code className="rounded bg-black/20 px-1 py-0.5">.env</code> y agrega tu{' '}
+                  <code className="rounded bg-black/20 px-1 py-0.5">VITE_SUPABASE_URL</code> y{' '}
+                  <code className="rounded bg-black/20 px-1 py-0.5">VITE_SUPABASE_ANON_KEY</code>.
+                </p>
+              </>
+            }
+          />
         )}
 
         {/* Tarjeta principal */}
@@ -202,6 +217,27 @@ export function AuthScreen() {
                     ))}
                   </select>
                 </div>
+
+                <div>
+                  <label
+                    htmlFor="invite-code"
+                    className="mb-1.5 block text-xs font-medium text-slate-300"
+                  >
+                    Código de invitación a hogar compartido (opcional)
+                  </label>
+                  <div className="relative">
+                    <KeyRound className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-500" />
+                    <input
+                      id="invite-code"
+                      type="text"
+                      value={inviteCode}
+                      onChange={(e) => setInviteCode(e.target.value.toUpperCase())}
+                      placeholder="Ej. 7K9P-2X4M"
+                      maxLength={12}
+                      className="w-full rounded-xl border border-slate-800 bg-slate-950 py-2.5 pr-3.5 pl-10 font-mono text-sm tracking-widest text-white uppercase placeholder-slate-500 transition-colors focus:border-emerald-500 focus:outline-none"
+                    />
+                  </div>
+                </div>
               </>
             )}
 
@@ -266,23 +302,22 @@ export function AuthScreen() {
               </div>
             </div>
 
-            {errorMessage && (
-              <div
-                role="alert"
-                className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-3.5 py-2.5 text-xs text-rose-200"
-              >
-                {errorMessage}
-              </div>
-            )}
+            <AlertDialog>
+              {({ onOpenChange }) => (
+                <AlertDialogContent
+                  open={errorDialogOpen}
+                  onOpenChange={onOpenChange}
+                  variant="destructive"
+                  title="Error"
+                  description={errorMessage ?? ''}
+                  confirmText="Entendido"
+                  onConfirm={() => setErrorDialogOpen(false)}
+                />
+              )}
+            </AlertDialog>
 
             {infoMessage && (
-              <div
-                role="status"
-                className="flex items-start gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-2.5 text-xs text-emerald-200"
-              >
-                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
-                <span>{infoMessage}</span>
-              </div>
+              <Alert variant="success" description={infoMessage} />
             )}
 
             <button

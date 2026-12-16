@@ -4,6 +4,8 @@ import type {
   Budget,
   Category,
   Debt,
+  GroceryItem,
+  GroceryTrip,
   HouseholdMember,
   ScheduledPayment,
   Transaction,
@@ -16,6 +18,8 @@ const UPSERT_ORDER: SyncTableName[] = [
   'transactions',
   'scheduled_payments',
   'budgets',
+  'grocery_trips',
+  'grocery_items',
 ]
 
 const DELETE_ORDER: SyncTableName[] = [...UPSERT_ORDER].reverse()
@@ -174,21 +178,47 @@ function normalizeBudget(row: Budget): Budget {
   }
 }
 
+function normalizeGroceryTrip(row: GroceryTrip): GroceryTrip {
+  return {
+    ...row,
+    total_amount: normalizeNumber(row.total_amount),
+  }
+}
+
+function normalizeGroceryItem(row: GroceryItem): GroceryItem {
+  return {
+    ...row,
+    quantity: normalizeNumber(row.quantity),
+    unit_price: normalizeNumber(row.unit_price),
+    total_price: normalizeNumber(row.total_price),
+  }
+}
+
 async function pullFromSupabase(
   householdId: string,
 ): Promise<{ pulled: number; errors: string[] }> {
   const errors: string[] = []
   let pulled = 0
 
-  const [membersRes, categoriesRes, debtsRes, transactionsRes, scheduledRes, budgetsRes] =
-    await Promise.all([
-      supabase.from('household_members').select('*').eq('household_id', householdId),
-      supabase.from('categories').select('*').eq('household_id', householdId),
-      supabase.from('debts').select('*').eq('household_id', householdId),
-      supabase.from('transactions').select('*').eq('household_id', householdId),
-      supabase.from('scheduled_payments').select('*').eq('household_id', householdId),
-      supabase.from('budgets').select('*').eq('household_id', householdId),
-    ])
+  const [
+    membersRes,
+    categoriesRes,
+    debtsRes,
+    transactionsRes,
+    scheduledRes,
+    budgetsRes,
+    groceryTripsRes,
+    groceryItemsRes,
+  ] = await Promise.all([
+    supabase.from('household_members').select('*').eq('household_id', householdId),
+    supabase.from('categories').select('*').eq('household_id', householdId),
+    supabase.from('debts').select('*').eq('household_id', householdId),
+    supabase.from('transactions').select('*').eq('household_id', householdId),
+    supabase.from('scheduled_payments').select('*').eq('household_id', householdId),
+    supabase.from('budgets').select('*').eq('household_id', householdId),
+    supabase.from('grocery_trips').select('*').eq('household_id', householdId),
+    supabase.from('grocery_items').select('*').eq('household_id', householdId),
+  ])
 
   const pendingItems = await db.sync_queue
     .where('household_id')
@@ -272,6 +302,29 @@ async function pullFromSupabase(
     budgetsRes.error,
     normalizeBudget,
   )
+  // Si las tablas de mercado aún no se han migrado en Supabase, no bloquear el resto del sync
+  if (
+    !groceryTripsRes.error ||
+    !groceryTripsRes.error.message.toLowerCase().includes('does not exist')
+  ) {
+    await mergeTable<GroceryTrip>(
+      'grocery_trips',
+      groceryTripsRes.data as GroceryTrip[] | null,
+      groceryTripsRes.error,
+      normalizeGroceryTrip,
+    )
+  }
+  if (
+    !groceryItemsRes.error ||
+    !groceryItemsRes.error.message.toLowerCase().includes('does not exist')
+  ) {
+    await mergeTable<GroceryItem>(
+      'grocery_items',
+      groceryItemsRes.data as GroceryItem[] | null,
+      groceryItemsRes.error,
+      normalizeGroceryItem,
+    )
+  }
 
   return { pulled, errors }
 }
@@ -289,8 +342,8 @@ export async function syncHouseholdData(householdId: string): Promise<SyncResult
     const pullRes = await pullFromSupabase(householdId)
     const allErrors = [...pushRes.errors, ...pullRes.errors]
 
-    const prevMeta = await db.sync_meta.get(householdId)
-    await db.sync_meta.put({
+    const prevMeta = await db.household_sync_meta.get(householdId)
+    await db.household_sync_meta.put({
       household_id: householdId,
       last_synced_at: new Date().toISOString(),
       seeded: prevMeta?.seeded ?? false,
@@ -309,4 +362,34 @@ export async function syncHouseholdData(householdId: string): Promise<SyncResult
   } finally {
     inFlightByHousehold.delete(householdId)
   }
+}
+
+export async function clearLocalCacheForHousehold(householdId: string): Promise<void> {
+  await db.transaction(
+    'rw',
+    [
+      db.household_members,
+      db.categories,
+      db.debts,
+      db.transactions,
+      db.scheduled_payments,
+      db.budgets,
+      db.grocery_trips,
+      db.grocery_items,
+      db.sync_queue,
+      db.household_sync_meta,
+    ],
+    async () => {
+      await db.household_members.where('household_id').equals(householdId).delete()
+      await db.categories.where('household_id').equals(householdId).delete()
+      await db.debts.where('household_id').equals(householdId).delete()
+      await db.transactions.where('household_id').equals(householdId).delete()
+      await db.scheduled_payments.where('household_id').equals(householdId).delete()
+      await db.budgets.where('household_id').equals(householdId).delete()
+      await db.grocery_trips.where('household_id').equals(householdId).delete()
+      await db.grocery_items.where('household_id').equals(householdId).delete()
+      await db.sync_queue.where('household_id').equals(householdId).delete()
+      await db.household_sync_meta.delete(householdId)
+    },
+  )
 }

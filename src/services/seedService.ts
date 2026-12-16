@@ -42,9 +42,9 @@ export async function ensureDefaultCategories(
     .equals(householdId)
     .count()
   if (existingCount > 0) {
-    const meta = await db.sync_meta.get(householdId)
+    const meta = await db.household_sync_meta.get(householdId)
     if (!meta?.seeded) {
-      await db.sync_meta.put({
+      await db.household_sync_meta.put({
         household_id: householdId,
         last_synced_at: meta?.last_synced_at ?? null,
         seeded: true,
@@ -79,8 +79,8 @@ export async function ensureDefaultCategories(
     })
   }
 
-  const meta = await db.sync_meta.get(householdId)
-  await db.sync_meta.put({
+  const meta = await db.household_sync_meta.get(householdId)
+  await db.household_sync_meta.put({
     household_id: householdId,
     last_synced_at: meta?.last_synced_at ?? null,
     seeded: true,

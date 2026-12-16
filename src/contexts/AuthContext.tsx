@@ -8,8 +8,11 @@ import {
 } from 'react'
 import type { Session, User } from '@supabase/supabase-js'
 import { isSupabaseConfigured, supabase } from '../lib/supabase'
+import { joinHouseholdByCode } from '../services/householdService'
 import type { CurrencyCode, Profile } from '../types/database'
 import { getLocaleForCurrency } from '../utils/currency'
+
+const PENDING_INVITE_KEY = 'finanzas-pending-invite-code'
 
 interface AuthActionResult {
   error: string | null
@@ -29,9 +32,16 @@ interface AuthContextValue {
     password: string
     fullName: string
     currency: CurrencyCode
+    inviteCode?: string
   }) => Promise<AuthActionResult>
   signOut: () => Promise<void>
   updateCurrency: (currency: CurrencyCode) => Promise<AuthActionResult>
+  updateProfileSettings: (params: {
+    fullName: string
+    currency: CurrencyCode
+    monthlyIncomeGoal: number
+    antExpenseThreshold: number
+  }) => Promise<AuthActionResult>
   refreshProfile: () => Promise<void>
 }
 
@@ -64,6 +74,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const fetchProfile = useCallback(async (userId: string) => {
     if (!isSupabaseConfigured) return
+
+    // Si el usuario se registró con un código de invitación pendiente, aplicarlo al iniciar sesión
+    try {
+      const pendingCode = window.localStorage.getItem(PENDING_INVITE_KEY)
+      if (pendingCode) {
+        const res = await joinHouseholdByCode(pendingCode)
+        if (!res.error) {
+          window.localStorage.removeItem(PENDING_INVITE_KEY)
+        }
+      }
+    } catch {
+      // ignorar si localStorage no está disponible
+    }
+
     const { data, error } = await supabase
       .from('profiles')
       .select('*')
@@ -143,16 +167,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       password,
       fullName,
       currency,
+      inviteCode,
     }: {
       email: string
       password: string
       fullName: string
       currency: CurrencyCode
+      inviteCode?: string
     }): Promise<AuthActionResult> => {
       if (!isSupabaseConfigured) {
         return {
           error:
             'Configura VITE_SUPABASE_URL y VITE_SUPABASE_ANON_KEY en tu archivo .env antes de registrarte.',
+        }
+      }
+
+      const cleanInvite = inviteCode?.trim() ?? ''
+      if (cleanInvite) {
+        try {
+          window.localStorage.setItem(PENDING_INVITE_KEY, cleanInvite)
+        } catch {
+          // ignorar
         }
       }
 
@@ -171,12 +206,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return { error: translateAuthError(error.message) }
       }
 
+      // Si inició sesión inmediatamente (sin confirmación de correo) y trajo código, vincular ya mismo
+      if (data.session?.user && cleanInvite) {
+        const joinRes = await joinHouseholdByCode(cleanInvite)
+        if (!joinRes.error) {
+          try {
+            window.localStorage.removeItem(PENDING_INVITE_KEY)
+          } catch {
+            // ignorar
+          }
+          await fetchProfile(data.session.user.id)
+        }
+      }
+
       return {
         error: null,
         needsEmailConfirmation: Boolean(data.user && !data.session),
       }
     },
-    [],
+    [fetchProfile],
   )
 
   const signOut = useCallback(async () => {
@@ -210,6 +258,46 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [session],
   )
 
+  const updateProfileSettings = useCallback(
+    async ({
+      fullName,
+      currency,
+      monthlyIncomeGoal,
+      antExpenseThreshold,
+    }: {
+      fullName: string
+      currency: CurrencyCode
+      monthlyIncomeGoal: number
+      antExpenseThreshold: number
+    }): Promise<AuthActionResult> => {
+      if (!session?.user) {
+        return { error: 'No hay sesión activa.' }
+      }
+
+      const locale = getLocaleForCurrency(currency)
+      const { data, error } = await supabase
+        .from('profiles')
+        .update({
+          full_name: fullName.trim(),
+          currency,
+          locale,
+          monthly_income_goal: Math.max(0, monthlyIncomeGoal),
+          ant_expense_threshold: Math.max(0, antExpenseThreshold),
+        })
+        .eq('id', session.user.id)
+        .select('*')
+        .single()
+
+      if (error) {
+        return { error: error.message }
+      }
+
+      setProfile(data as Profile)
+      return { error: null }
+    },
+    [session],
+  )
+
   const refreshProfile = useCallback(async () => {
     if (session?.user) {
       await fetchProfile(session.user.id)
@@ -229,6 +317,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         signUp,
         signOut,
         updateCurrency,
+        updateProfileSettings,
         refreshProfile,
       }}
     >

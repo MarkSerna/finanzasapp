@@ -1,0 +1,696 @@
+import { useEffect, useState, type FormEvent } from 'react'
+import { useLiveQuery } from 'dexie-react-hooks'
+import {
+  Bell,
+  BellOff,
+  CheckCircle2,
+  Coffee,
+  Database,
+  Download,
+  Loader2,
+  Monitor,
+  Moon,
+  RefreshCw,
+  Save,
+  Smartphone,
+  Sun,
+  Trash2,
+  User,
+} from 'lucide-react'
+import { APP_VERSION_CODE, APP_VERSION_NAME } from '../../config/appVersion'
+import { useAuth } from '../../contexts/AuthContext'
+import { useSync } from '../../contexts/SyncContext'
+import { useTheme } from '../../contexts/ThemeContext'
+import { usePaymentReminders } from '../../hooks/usePaymentReminders'
+import { db } from '../../lib/db'
+import {
+  checkForAppUpdate,
+  openApkUpdateUrl,
+  type UpdateCheckResult,
+} from '../../services/appUpdater'
+import { clearLocalCacheForHousehold } from '../../services/syncEngine'
+import type { CurrencyCode } from '../../types/database'
+import { confirmDialog, notifySuccess } from '../../utils/alerts'
+import { CURRENCY_CONFIGS, formatCurrency } from '../../utils/currency'
+import { exportTransactionsToJson } from '../../utils/exportData'
+
+export function SettingsView() {
+  const { user, profile, householdId, updateProfileSettings } = useAuth()
+  const { isOnline, isSyncing, pendingCount, lastSyncedAt, triggerSync } = useSync()
+  const { theme, setTheme } = useTheme()
+  const { permission, scheduledCount, enableNotifications } = usePaymentReminders()
+
+  const [fullName, setFullName] = useState(profile?.full_name ?? '')
+  const [currency, setCurrency] = useState<CurrencyCode>(profile?.currency ?? 'COP')
+  const [incomeGoal, setIncomeGoal] = useState(
+    String(profile?.monthly_income_goal ?? 0),
+  )
+  const [antThreshold, setAntThreshold] = useState(
+    String(profile?.ant_expense_threshold ?? 30000),
+  )
+  const [saving, setSaving] = useState(false)
+  const [statusMsg, setStatusMsg] = useState<{
+    type: 'success' | 'error'
+    text: string
+  } | null>(null)
+  const [clearingCache, setClearingCache] = useState(false)
+  const [checkingUpdate, setCheckingUpdate] = useState(false)
+  const [updateResult, setUpdateResult] = useState<UpdateCheckResult | null>(null)
+
+  const handleCheckUpdate = async () => {
+    setCheckingUpdate(true)
+    const res = await checkForAppUpdate()
+    setUpdateResult(res)
+    setCheckingUpdate(false)
+  }
+
+  useEffect(() => {
+    if (!profile) return
+    setFullName(profile.full_name ?? '')
+    setCurrency(profile.currency ?? 'COP')
+    setIncomeGoal(String(profile.monthly_income_goal ?? 0))
+    setAntThreshold(String(profile.ant_expense_threshold ?? 30000))
+  }, [profile])
+
+  const transactions =
+    useLiveQuery(
+      () =>
+        householdId
+          ? db.transactions.where('household_id').equals(householdId).toArray()
+          : [],
+      [householdId],
+      [],
+    ) ?? []
+
+  const categories =
+    useLiveQuery(
+      () =>
+        householdId
+          ? db.categories.where('household_id').equals(householdId).toArray()
+          : [],
+      [householdId],
+      [],
+    ) ?? []
+
+  const members =
+    useLiveQuery(
+      () =>
+        householdId
+          ? db.household_members.where('household_id').equals(householdId).toArray()
+          : [],
+      [householdId],
+      [],
+    ) ?? []
+
+  const debts =
+    useLiveQuery(
+      () =>
+        householdId
+          ? db.debts.where('household_id').equals(householdId).toArray()
+          : [],
+      [householdId],
+      [],
+    ) ?? []
+
+  const handleSaveProfile = async (e: FormEvent) => {
+    e.preventDefault()
+    setSaving(true)
+    setStatusMsg(null)
+    const { error } = await updateProfileSettings({
+      fullName,
+      currency,
+      monthlyIncomeGoal: Number(incomeGoal || 0),
+      antExpenseThreshold: Number(antThreshold || 0),
+    })
+    setSaving(false)
+    if (error) {
+      setStatusMsg({ type: 'error', text: error })
+    } else {
+      setStatusMsg({
+        type: 'success',
+        text: 'Configuración guardada y sincronizada en tu perfil.',
+      })
+    }
+  }
+
+  const handleResetLocalCache = async () => {
+    if (!householdId) return
+    const ok = await confirmDialog({
+      title: '¿Limpiar caché local?',
+      text: 'Se borrarán los datos en caché de este dispositivo y se volverán a descargar desde Supabase.',
+      confirmText: 'Sí, limpiar y sincronizar',
+      icon: 'info',
+    })
+    if (!ok) return
+    setClearingCache(true)
+    try {
+      await clearLocalCacheForHousehold(householdId)
+      await triggerSync()
+      notifySuccess('Caché regenerada', 'Datos sincronizados desde Supabase.')
+      setStatusMsg({
+        type: 'success',
+        text: 'Caché local regenerada y sincronizada con Supabase.',
+      })
+    } finally {
+      setClearingCache(false)
+    }
+  }
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h2
+          className="text-xl font-bold"
+          style={{ color: 'var(--color-text-primary)' }}
+        >
+          Configuración
+        </h2>
+        <p className="text-xs" style={{ color: 'var(--color-text-tertiary)' }}>
+          Perfil personal, moneda, gastos hormiga, apariencia, alertas y sincronización
+        </p>
+      </div>
+
+      {/* 1. PERFIL Y PREFERENCIAS FINANCIERAS */}
+      <section
+        className="rounded-2xl border p-5"
+        style={{
+          borderColor: 'var(--color-border-primary)',
+          backgroundColor: 'var(--color-bg-secondary)',
+        }}
+      >
+        <div className="mb-4 flex items-center gap-2">
+          <User className="h-5 w-5" style={{ color: 'var(--color-emerald)' }} />
+          <h3
+            className="text-sm font-bold"
+            style={{ color: 'var(--color-text-primary)' }}
+          >
+            Perfil y Preferencias Financieras
+          </h3>
+        </div>
+
+        <form onSubmit={handleSaveProfile} className="space-y-4">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <label
+                className="mb-1.5 block text-xs font-medium"
+                style={{ color: 'var(--color-text-secondary)' }}
+              >
+                Nombre completo
+              </label>
+              <input
+                type="text"
+                value={fullName}
+                onChange={(e) => setFullName(e.target.value)}
+                placeholder="Tu nombre"
+                className="w-full rounded-xl border px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none"
+                style={{
+                  borderColor: 'var(--color-border-primary)',
+                  backgroundColor: 'var(--color-bg-tertiary)',
+                  color: 'var(--color-text-primary)',
+                }}
+              />
+            </div>
+
+            <div>
+              <label
+                className="mb-1.5 block text-xs font-medium"
+                style={{ color: 'var(--color-text-secondary)' }}
+              >
+                Correo electrónico
+              </label>
+              <input
+                type="email"
+                disabled
+                value={user?.email ?? ''}
+                className="w-full cursor-not-allowed rounded-xl border px-3 py-2 text-sm opacity-70"
+                style={{
+                  borderColor: 'var(--color-border-primary)',
+                  backgroundColor: 'var(--color-bg-tertiary)',
+                  color: 'var(--color-text-tertiary)',
+                }}
+              />
+            </div>
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-3">
+            <div>
+              <label
+                className="mb-1.5 block text-xs font-medium"
+                style={{ color: 'var(--color-text-secondary)' }}
+              >
+                Moneda principal
+              </label>
+              <select
+                value={currency}
+                onChange={(e) => setCurrency(e.target.value as CurrencyCode)}
+                className="w-full rounded-xl border px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none"
+                style={{
+                  borderColor: 'var(--color-border-primary)',
+                  backgroundColor: 'var(--color-bg-tertiary)',
+                  color: 'var(--color-text-primary)',
+                }}
+              >
+                {Object.values(CURRENCY_CONFIGS).map((c) => (
+                  <option key={c.code} value={c.code}>
+                    {c.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label
+                className="mb-1.5 block text-xs font-medium"
+                style={{ color: 'var(--color-text-secondary)' }}
+              >
+                Meta de ingresos / mes
+              </label>
+              <input
+                type="number"
+                min="0"
+                step="any"
+                value={incomeGoal}
+                onChange={(e) => setIncomeGoal(e.target.value)}
+                className="w-full rounded-xl border px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none"
+                style={{
+                  borderColor: 'var(--color-border-primary)',
+                  backgroundColor: 'var(--color-bg-tertiary)',
+                  color: 'var(--color-text-primary)',
+                }}
+              />
+            </div>
+
+            <div>
+              <label
+                className="mb-1.5 flex items-center gap-1 text-xs font-medium"
+                style={{ color: 'var(--color-text-secondary)' }}
+              >
+                <Coffee className="h-3.5 w-3.5 text-amber-500" />
+                Umbral Gasto Hormiga
+              </label>
+              <input
+                type="number"
+                min="0"
+                step="any"
+                value={antThreshold}
+                onChange={(e) => setAntThreshold(e.target.value)}
+                className="w-full rounded-xl border px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none"
+                style={{
+                  borderColor: 'var(--color-border-primary)',
+                  backgroundColor: 'var(--color-bg-tertiary)',
+                  color: 'var(--color-text-primary)',
+                }}
+              />
+              <p
+                className="mt-1 text-[10px]"
+                style={{ color: 'var(--color-text-muted)' }}
+              >
+                Gastos no esenciales ≤{' '}
+                {formatCurrency(Number(antThreshold || 0), currency)} se detectan automáticamente
+              </p>
+            </div>
+          </div>
+
+          {statusMsg && (
+            <div
+              className="flex items-center gap-2 rounded-xl border px-3.5 py-2.5 text-xs"
+              style={{
+                borderColor:
+                  statusMsg.type === 'success'
+                    ? 'var(--color-emerald-light)'
+                    : 'var(--color-rose-light)',
+                backgroundColor:
+                  statusMsg.type === 'success'
+                    ? 'var(--color-emerald-bg)'
+                    : 'var(--color-rose-bg)',
+                color:
+                  statusMsg.type === 'success'
+                    ? 'var(--color-emerald-text)'
+                    : 'var(--color-rose-text)',
+              }}
+            >
+              <CheckCircle2 className="h-4 w-4 shrink-0" />
+              <span>{statusMsg.text}</span>
+            </div>
+          )}
+
+          <div className="flex justify-end">
+            <button
+              type="submit"
+              disabled={saving}
+              className="inline-flex items-center gap-2 rounded-xl bg-emerald-500 px-4 py-2 text-xs font-semibold text-slate-950 transition-colors hover:bg-emerald-400 disabled:opacity-50"
+            >
+              {saving ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Save className="h-4 w-4" />
+              )}
+              Guardar cambios
+            </button>
+          </div>
+        </form>
+      </section>
+
+      {/* 2. APARIENCIA Y NOTIFICACIONES */}
+      <div className="grid gap-4 md:grid-cols-2">
+        <section
+          className="rounded-2xl border p-5"
+          style={{
+            borderColor: 'var(--color-border-primary)',
+            backgroundColor: 'var(--color-bg-secondary)',
+          }}
+        >
+          <h3
+            className="mb-1 text-sm font-bold"
+            style={{ color: 'var(--color-text-primary)' }}
+          >
+            Apariencia
+          </h3>
+          <p
+            className="mb-4 text-xs"
+            style={{ color: 'var(--color-text-tertiary)' }}
+          >
+            Elige cómo prefieres visualizar FinanzasApp
+          </p>
+
+          <div className="grid grid-cols-3 gap-2">
+            {(
+              [
+                { id: 'light', label: 'Claro', icon: Sun },
+                { id: 'dark', label: 'Oscuro', icon: Moon },
+                { id: 'system', label: 'Sistema', icon: Monitor },
+              ] as const
+            ).map((opt) => {
+              const Icon = opt.icon
+              const active = theme === opt.id
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => setTheme(opt.id)}
+                  className="flex flex-col items-center gap-1.5 rounded-xl border p-3 text-xs font-semibold transition-colors"
+                  style={{
+                    borderColor: active
+                      ? 'var(--color-emerald)'
+                      : 'var(--color-border-primary)',
+                    backgroundColor: active
+                      ? 'var(--color-emerald-bg)'
+                      : 'var(--color-bg-tertiary)',
+                    color: active
+                      ? 'var(--color-emerald-text)'
+                      : 'var(--color-text-secondary)',
+                  }}
+                >
+                  <Icon className="h-4 w-4" />
+                  <span>{opt.label}</span>
+                </button>
+              )
+            })}
+          </div>
+        </section>
+
+        <section
+          className="rounded-2xl border p-5"
+          style={{
+            borderColor: 'var(--color-border-primary)',
+            backgroundColor: 'var(--color-bg-secondary)',
+          }}
+        >
+          <div className="mb-1 flex items-center gap-2">
+            {permission === 'denied' ? (
+              <BellOff className="h-4 w-4 text-rose-400" />
+            ) : (
+              <Bell
+                className="h-4 w-4"
+                style={{ color: 'var(--color-emerald)' }}
+              />
+            )}
+            <h3
+              className="text-sm font-bold"
+              style={{ color: 'var(--color-text-primary)' }}
+            >
+              Notificaciones y Recordatorios
+            </h3>
+          </div>
+          <p
+            className="mb-4 text-xs"
+            style={{ color: 'var(--color-text-tertiary)' }}
+          >
+            Te avisamos 1 día antes y el mismo día del vencimiento de tus pagos pendientes y cuotas de deudas.
+          </p>
+
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span
+              className="text-xs font-medium"
+              style={{ color: 'var(--color-text-secondary)' }}
+            >
+              Estado:{' '}
+              <strong>
+                {permission === 'granted'
+                  ? `Activas (${scheduledCount} programadas)`
+                  : permission === 'denied'
+                    ? 'Bloqueadas por el navegador/sistema'
+                    : permission === 'unsupported'
+                      ? 'No soportado'
+                      : 'Pendiente de activar'}
+              </strong>
+            </span>
+
+            {permission !== 'unsupported' && (
+              <button
+                type="button"
+                onClick={() => void enableNotifications()}
+                className="rounded-xl bg-emerald-500 px-3.5 py-2 text-xs font-semibold text-slate-950 hover:bg-emerald-400"
+              >
+                {permission === 'granted' ? 'Reprogramar alertas' : 'Activar alertas'}
+              </button>
+            )}
+          </div>
+        </section>
+      </div>
+
+      {/* 3. DATOS Y SINCRONIZACIÓN OFFLINE-FIRST */}
+      <section
+        className="rounded-2xl border p-5"
+        style={{
+          borderColor: 'var(--color-border-primary)',
+          backgroundColor: 'var(--color-bg-secondary)',
+        }}
+      >
+        <div className="mb-3 flex items-center gap-2">
+          <Database className="h-5 w-5 text-cyan-500" />
+          <h3
+            className="text-sm font-bold"
+            style={{ color: 'var(--color-text-primary)' }}
+          >
+            Datos y Sincronización Offline-First
+          </h3>
+        </div>
+
+        <div
+          className="mb-4 grid grid-cols-3 gap-3 rounded-xl border p-3 text-xs"
+          style={{
+            borderColor: 'var(--color-border-primary)',
+            backgroundColor: 'var(--color-bg-tertiary)',
+          }}
+        >
+          <div>
+            <span style={{ color: 'var(--color-text-muted)' }}>Estado red</span>
+            <p
+              className="mt-0.5 font-semibold"
+              style={{ color: 'var(--color-text-primary)' }}
+            >
+              {isOnline ? 'En línea' : 'Sin conexión'}
+            </p>
+          </div>
+          <div>
+            <span style={{ color: 'var(--color-text-muted)' }}>En cola local</span>
+            <p
+              className="mt-0.5 font-semibold"
+              style={{ color: 'var(--color-text-primary)' }}
+            >
+              {pendingCount} pendiente(s)
+            </p>
+          </div>
+          <div>
+            <span style={{ color: 'var(--color-text-muted)' }}>Último sync</span>
+            <p
+              className="mt-0.5 truncate font-semibold"
+              style={{ color: 'var(--color-text-primary)' }}
+            >
+              {lastSyncedAt
+                ? new Date(lastSyncedAt).toLocaleTimeString('es-CO', {
+                    hour: '2-digit',
+                    minute: '2-digit',
+                  })
+                : 'Pendiente'}
+            </p>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            disabled={!isOnline || isSyncing}
+            onClick={() => void triggerSync()}
+            className="inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold transition-colors disabled:opacity-50"
+            style={{
+              borderColor: 'var(--color-border-primary)',
+              backgroundColor: 'var(--color-bg-tertiary)',
+              color: 'var(--color-text-primary)',
+            }}
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${isSyncing ? 'animate-spin' : ''}`} />
+            Sincronizar ahora
+          </button>
+
+          <button
+            type="button"
+            onClick={() =>
+              exportTransactionsToJson({
+                transactions,
+                categories,
+                members,
+                debts,
+                filenamePrefix: 'respaldo-finanzas',
+              })
+            }
+            className="inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold transition-colors"
+            style={{
+              borderColor: 'var(--color-border-primary)',
+              backgroundColor: 'var(--color-bg-tertiary)',
+              color: 'var(--color-text-primary)',
+            }}
+          >
+            <Download className="h-3.5 w-3.5" />
+            Exportar respaldo JSON
+          </button>
+
+          <button
+            type="button"
+            disabled={clearingCache || !isOnline}
+            onClick={() => void handleResetLocalCache()}
+            className="inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold transition-colors disabled:opacity-50"
+            style={{
+              borderColor: 'var(--color-rose-light)',
+              backgroundColor: 'var(--color-rose-bg)',
+              color: 'var(--color-rose-text)',
+            }}
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+            {clearingCache ? 'Limpiando...' : 'Limpiar caché local'}
+          </button>
+        </div>
+      </section>
+
+      {/* 4. ACTUALIZACIONES DE LA APP ANDROID (SUPABASE STORAGE) */}
+      <section
+        className="rounded-2xl border p-5"
+        style={{
+          borderColor: 'var(--color-border-primary)',
+          backgroundColor: 'var(--color-bg-secondary)',
+        }}
+      >
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Smartphone className="h-5 w-5" style={{ color: 'var(--color-emerald)' }} />
+            <h3
+              className="text-sm font-bold"
+              style={{ color: 'var(--color-text-primary)' }}
+            >
+              Actualizaciones de la App (Android APK)
+            </h3>
+          </div>
+          <span
+            className="rounded-full border px-2.5 py-0.5 text-[11px] font-semibold"
+            style={{
+              borderColor: 'var(--color-border-primary)',
+              backgroundColor: 'var(--color-bg-tertiary)',
+              color: 'var(--color-text-secondary)',
+            }}
+          >
+            Versión actual: v{APP_VERSION_NAME} (build {APP_VERSION_CODE})
+          </span>
+        </div>
+
+        <p
+          className="mb-4 text-xs"
+          style={{ color: 'var(--color-text-tertiary)' }}
+        >
+          Verifica si hay una nueva versión del `.apk` publicada en Supabase Storage para descargarla e instalarla directamente sin perder tus datos.
+        </p>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            disabled={checkingUpdate || !isOnline}
+            onClick={() => void handleCheckUpdate()}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-500 px-3.5 py-2 text-xs font-semibold text-slate-950 transition-colors hover:bg-emerald-400 disabled:opacity-50"
+          >
+            {checkingUpdate ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <RefreshCw className="h-4 w-4" />
+            )}
+            Buscar actualizaciones
+          </button>
+
+          {updateResult?.status === 'update_available' && updateResult.remote && (
+            <button
+              type="button"
+              onClick={() => openApkUpdateUrl(updateResult.remote!.apkUrl)}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-cyan-500 px-3.5 py-2 text-xs font-semibold text-slate-950 transition-colors hover:bg-cyan-400"
+            >
+              <Download className="h-4 w-4" />
+              Descargar v{updateResult.remote.versionName} (.apk)
+            </button>
+          )}
+        </div>
+
+        {updateResult && (
+          <div
+            className="mt-3 rounded-xl border px-3.5 py-2.5 text-xs"
+            style={{
+              borderColor:
+                updateResult.status === 'update_available'
+                  ? 'var(--color-cyan-light)'
+                  : updateResult.status === 'error'
+                    ? 'var(--color-rose-light)'
+                    : 'var(--color-emerald-light)',
+              backgroundColor:
+                updateResult.status === 'update_available'
+                  ? 'var(--color-cyan-bg)'
+                  : updateResult.status === 'error'
+                    ? 'var(--color-rose-bg)'
+                    : 'var(--color-emerald-bg)',
+              color:
+                updateResult.status === 'update_available'
+                  ? 'var(--color-cyan-text)'
+                  : updateResult.status === 'error'
+                    ? 'var(--color-rose-text)'
+                    : 'var(--color-emerald-text)',
+            }}
+          >
+            {updateResult.status === 'update_available' && updateResult.remote ? (
+              <div>
+                <p className="font-semibold">
+                  ¡Nueva versión disponible: v{updateResult.remote.versionName} (build{' '}
+                  {updateResult.remote.versionCode})!
+                </p>
+                {updateResult.remote.notes && (
+                  <p className="mt-1 opacity-90">{updateResult.remote.notes}</p>
+                )}
+              </div>
+            ) : updateResult.status === 'up_to_date' ? (
+              <span>Tu app está actualizada en la última versión disponible.</span>
+            ) : updateResult.status === 'not_configured' ? (
+              <span>Configura Supabase para habilitar la búsqueda de actualizaciones.</span>
+            ) : (
+              <span>No se pudo comprobar actualizaciones: {updateResult.error}</span>
+            )}
+          </div>
+        )}
+      </section>
+    </div>
+  )
+}

@@ -119,3 +119,24 @@ Asegúrate de tener `ANDROID_HOME` (Android SDK) y `JAVA_HOME` (JDK 17+) configu
    ```bash
    adb install -r android/app/build/outputs/apk/debug/app-debug.apk
    ```
+
+---
+
+## Actualizaciones del `.apk` vía Supabase Storage (Sin VPS)
+
+La app instalada en Android puede comprobar y descargar nuevas versiones directamente desde tu propio proyecto de Supabase (incluso con tu PC apagado):
+
+### Configuración única (solo la primera vez)
+1. Ejecuta `supabase/migration_releases_bucket.sql` en el **SQL Editor** de Supabase para crear el bucket público `releases`.
+2. *(Opcional, para subida automática por consola)*: agrega en `.env.local` tu clave secreta de Supabase **sin el prefijo `VITE_`** (así nunca se empaqueta en el frontend):
+   ```env
+   SUPABASE_SERVICE_ROLE_KEY=tu-secret-o-service-role-key
+   ```
+
+### Publicar una nueva versión en 1 comando
+```bash
+pnpm android:release -- --notes "Nuevas mejoras y correcciones"
+```
+Esto sube automáticamente `versionCode` y `versionName` en `src/config/appVersion.ts` y `android/app/build.gradle`, compila el `.apk` y publica `finanzasapp-latest.apk` + `version.json` en Supabase Storage (o los deja listos en `dist-release/` si prefieres subirlos manualmente).
+
+En los teléfonos Android instalados aparecerá un aviso automático de **Nueva versión disponible** (y también pueden verificar manualmente en **Configuración → Buscar actualizaciones**).

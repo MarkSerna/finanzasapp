@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
+import { configureAlertsTheme } from '../utils/alerts'
 
 type Theme = 'light' | 'dark' | 'system'
 
@@ -37,6 +38,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
     setResolvedTheme(resolved)
     root.classList.add(resolved)
+    configureAlertsTheme(resolved)
     localStorage.setItem(THEME_STORAGE_KEY, theme)
   }, [theme])
 
@@ -51,6 +53,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       const root = window.document.documentElement
       root.classList.remove('light', 'dark')
       root.classList.add(resolved)
+      configureAlertsTheme(resolved)
     }
 
     mediaQuery.addEventListener('change', handler)

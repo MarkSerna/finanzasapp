@@ -65,3 +65,6 @@ capacitor.config.json
 
 # Vite
 .vite/
+
+# Android release artifacts
+dist-release

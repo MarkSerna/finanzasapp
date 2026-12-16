@@ -224,16 +224,16 @@ export function PrimaAndScheduledView() {
   return (
     <div className="space-y-6">
       {/* SECCIÓN 1: CONTROL INDEPENDIENTE DE PRIMA */}
-      <section className="rounded-2xl border p-5" style={{ borderColor: 'var(--color-amber-light)', background: 'linear-gradient(to bottom right, var(--color-amber-bg), var(--color-bg-primary))' }}>
+      <section className="rounded-2xl border p-5" style={{ borderColor: 'var(--color-violet-light)', background: 'linear-gradient(to bottom right, var(--color-violet-bg), var(--color-bg-primary))' }}>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <div className="flex items-center gap-2">
-              <Sparkles className="h-5 w-5" style={{ color: 'var(--color-amber)' }} />
-              <h2 className="text-lg font-bold" style={{ color: 'var(--color-text-primary)' }}> 
+              <Sparkles className="h-5 w-5" style={{ color: 'var(--color-violet)' }} />
+              <h2 className="text-lg font-bold" style={{ color: 'var(--color-text-primary)' }}>
                 Control Independiente de Prima
               </h2>
             </div>
-            <p className="mt-0.5 text-xs text-slate-400">
+            <p className="mt-0.5 text-xs" style={{ color: 'var(--color-text-tertiary)' }}>
               Separado de los salarios mensuales para evitar mezclar el presupuesto
             </p>
           </div>
@@ -244,19 +244,21 @@ export function PrimaAndScheduledView() {
               value={primaPeriod}
               onChange={(e) => setPrimaPeriod(e.target.value)}
               aria-label="Periodo de prima"
-              className="w-24 rounded-xl border px-2.5 py-1.5 text-center text-xs font-semibold focus:outline-none" style={{ borderColor: 'var(--color-amber-light)', backgroundColor: 'var(--color-bg-input)', color: 'var(--color-amber-text)' }}
+              className="w-24 rounded-xl border px-2.5 py-1.5 text-center text-xs font-semibold focus:outline-none"
+              style={{ borderColor: 'var(--color-violet-light)', backgroundColor: 'var(--color-bg-input)', color: 'var(--color-violet-text)' }}
             />
             <button
               type="button"
               onClick={() => setPrimaModal('income')}
-              className="rounded-xl bg-amber-400 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-amber-300"
+              className="rounded-xl bg-violet-500 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-violet-400"
             >
               + Recibir prima
             </button>
             <button
               type="button"
               onClick={() => setPrimaModal('expense')}
-              className="rounded-xl border px-3 py-1.5 text-xs font-semibold hover:bg-amber-500/20" style={{ borderColor: 'var(--color-amber-light)', backgroundColor: 'var(--color-amber-bg)', color: 'var(--color-amber-text)' }}
+              className="rounded-xl border px-3 py-1.5 text-xs font-semibold hover:bg-violet-500/20"
+              style={{ borderColor: 'var(--color-violet-light)', backgroundColor: 'var(--color-violet-bg)', color: 'var(--color-violet-text)' }}
             >
               + Gasto con prima
             </button>
@@ -266,33 +268,33 @@ export function PrimaAndScheduledView() {
         <div className="mt-4 grid grid-cols-3 gap-3">
           <div className="rounded-xl border p-3" style={{ borderColor: 'var(--color-border-primary)', backgroundColor: 'var(--color-bg-secondary)' }}>
             <p className="text-[11px]" style={{ color: 'var(--color-text-tertiary)' }}>Prima recibida</p>
-            <p className="mt-1 text-base font-bold text-amber-300">
+            <p className="mt-1 text-base font-bold" style={{ color: 'var(--color-violet)' }}>
               {formatCurrency(primaSummary.received, currency)}
             </p>
           </div>
           <div className="rounded-xl border p-3" style={{ borderColor: 'var(--color-border-primary)', backgroundColor: 'var(--color-bg-secondary)' }}>
             <p className="text-[11px]" style={{ color: 'var(--color-text-tertiary)' }}>Gastado prima</p>
-            <p className="mt-1 text-base font-bold text-rose-400">
+            <p className="mt-1 text-base font-bold" style={{ color: 'var(--color-rose)' }}>
               {formatCurrency(primaSummary.spent, currency)}
             </p>
           </div>
           <div className="rounded-xl border p-3" style={{ borderColor: 'var(--color-border-primary)', backgroundColor: 'var(--color-bg-secondary)' }}>
             <p className="text-[11px]" style={{ color: 'var(--color-text-tertiary)' }}>Saldo disponible</p>
-            <p className="mt-1 text-base font-bold text-emerald-400">
+            <p className="mt-1 text-base font-bold" style={{ color: 'var(--color-emerald)' }}>
               {formatCurrency(primaSummary.remaining, currency)}
             </p>
           </div>
         </div>
 
         <div className="mt-3">
-          <div className="mb-1 flex justify-between text-[11px] text-slate-400">
+          <div className="mb-1 flex justify-between text-[11px]" style={{ color: 'var(--color-text-tertiary)' }}>
             <span>Uso de la prima ({primaPeriod})</span>
             <span>{primaSummary.pct.toFixed(1)}% consumido</span>
           </div>
-          <div className="h-2.5 w-full overflow-hidden rounded-full" style={{ backgroundColor: 'var(--color-bg-tertiary)' }}> 
+          <div className="h-2.5 w-full overflow-hidden rounded-full" style={{ backgroundColor: 'var(--color-bg-tertiary)' }}>
             <div
               className="h-full rounded-full transition-all"
-              style={{ width: `${Math.min(100, primaSummary.pct)}%`, backgroundColor: 'var(--color-amber-light)' }}
+              style={{ width: `${Math.min(100, primaSummary.pct)}%`, backgroundColor: 'var(--color-violet-light)' }}
             />
           </div>
         </div>
@@ -302,21 +304,21 @@ export function PrimaAndScheduledView() {
             {primaPeriodTxs.slice(0, 6).map((tx) => (
               <div
                 key={tx.id}
-                className="flex items-center justify-between rounded-lg bg-slate-950/60 px-3 py-2 text-xs"
+                className="flex items-center justify-between rounded-lg px-3 py-2 text-xs"
+                style={{ backgroundColor: 'var(--color-bg-secondary)' }}
               >
                 <div className="min-w-0">
-                  <span className="font-medium text-slate-200">
+                  <span className="font-medium" style={{ color: 'var(--color-text-secondary)' }}>
                     {tx.description}
                   </span>
-                  <span className="ml-2 text-slate-500">
+                  <span className="ml-2" style={{ color: 'var(--color-text-muted)' }}>
                     {formatShortDate(tx.transaction_date)}
                     {tx.member_id ? ` • ${memberMap.get(tx.member_id)?.name ?? ''}` : ''}
                   </span>
                 </div>
                 <span
-                  className={`font-bold tabular-nums ${
-                    tx.type === 'income' ? 'text-emerald-400' : 'text-rose-400'
-                  }`}
+                  className="font-bold tabular-nums"
+                  style={{ color: tx.type === 'income' ? 'var(--color-emerald)' : 'var(--color-rose)' }}
                 >
                   {tx.type === 'income' ? '+' : '-'}
                   {formatCurrency(tx.amount, currency)}
@@ -333,7 +335,7 @@ export function PrimaAndScheduledView() {
           <div>
             <div className="flex items-center gap-2">
               <CalendarClock className="h-5 w-5" style={{ color: 'var(--color-cyan)' }} />
-              <h2 className="text-lg font-bold" style={{ color: 'var(--color-text-primary)' }}> 
+              <h2 className="text-lg font-bold" style={{ color: 'var(--color-text-primary)' }}>
                 Pagos Programados y Pendientes
               </h2>
             </div>
@@ -354,10 +356,10 @@ export function PrimaAndScheduledView() {
 
         {pendingScheduled.length === 0 ? (
           <div className="rounded-2xl border border-dashed p-7 text-center" style={{ borderColor: 'var(--color-border-primary)', backgroundColor: 'var(--color-bg-secondary)' }}>
-            <p className="text-sm font-medium text-slate-300">
+            <p className="text-sm font-medium" style={{ color: 'var(--color-text-secondary)' }}>
               No tienes pagos pendientes agendados
             </p>
-            <p className="mt-1 text-xs text-slate-500">
+            <p className="mt-1 text-xs" style={{ color: 'var(--color-text-muted)' }}>
               Agrega compromisos como Sistecrédito, Daviplata, Terapia, Mercado o Gasolina.
             </p>
           </div>
@@ -366,11 +368,12 @@ export function PrimaAndScheduledView() {
             {pendingScheduled.map((item) => (
               <div
                 key={item.id}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3.5" style={{ borderColor: 'var(--color-border-primary)', backgroundColor: 'var(--color-bg-card)' }}
+                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3.5"
+                style={{ borderColor: 'var(--color-border-primary)', backgroundColor: 'var(--color-bg-card)' }}
               >
                 <div>
                   <p className="text-sm font-semibold" style={{ color: 'var(--color-text-primary)' }}>{item.title}</p>
-                  <p className="mt-0.5 text-[11px] text-slate-400">
+                  <p className="mt-0.5 text-[11px]" style={{ color: 'var(--color-text-tertiary)' }}>
                     Vence: {formatShortDate(item.due_date)} •{' '}
                     {item.member_id
                       ? memberMap.get(item.member_id)?.name ?? 'Titular'
@@ -380,7 +383,7 @@ export function PrimaAndScheduledView() {
                 </div>
 
                 <div className="flex items-center gap-2">
-                  <span className="text-sm font-bold text-slate-200 tabular-nums">
+                  <span className="text-sm font-bold tabular-nums" style={{ color: 'var(--color-text-secondary)' }}>
                     {item.amount > 0
                       ? formatCurrency(item.amount, currency)
                       : 'Por definir'}
@@ -391,7 +394,8 @@ export function PrimaAndScheduledView() {
                       setPayingItem(item)
                       setPayingAmount(item.amount > 0 ? String(item.amount) : '')
                     }}
-                    className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-semibold hover:bg-emerald-500/25" style={{ backgroundColor: 'var(--color-emerald-bg)', color: 'var(--color-emerald-text)' }}
+                    className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-semibold hover:bg-emerald-500/25"
+                    style={{ backgroundColor: 'var(--color-emerald-bg)', color: 'var(--color-emerald-text)' }}
                   >
                     <Check className="h-3.5 w-3.5" />
                     Pagar
@@ -401,12 +405,13 @@ export function PrimaAndScheduledView() {
                     onClick={() =>
                       user &&
                       householdId &&
-                      void deleteScheduledPayment(
+                      deleteScheduledPayment(
                         { householdId, userId: user.id },
                         item.id,
                       )
                     }
-                    className="rounded-lg p-1.5 hover:bg-rose-500/15" style={{ color: 'var(--color-text-tertiary)' }}
+                    className="rounded-lg p-1.5 hover:bg-rose-500/15"
+                    style={{ color: 'var(--color-text-tertiary)' }}
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                   </button>
@@ -422,7 +427,7 @@ export function PrimaAndScheduledView() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-xs">
           <div className="w-full max-w-md rounded-2xl border p-5" style={{ borderColor: 'var(--color-border-primary)', backgroundColor: 'var(--color-bg-modal)' }}>
             <div className="mb-3 flex items-center justify-between">
-              <h3 className="text-base font-bold" style={{ color: 'var(--color-text-primary)' }}> 
+              <h3 className="text-base font-bold" style={{ color: 'var(--color-text-primary)' }}>
                 {primaModal === 'income'
                   ? `Registrar Prima (${primaPeriod})`
                   : `Gasto con Prima (${primaPeriod})`}
@@ -430,7 +435,8 @@ export function PrimaAndScheduledView() {
               <button
                 type="button"
                 onClick={() => setPrimaModal(null)}
-                className="rounded-lg p-1 hover:bg-slate-800" style={{ color: 'var(--color-text-tertiary)' }}
+                className="rounded-lg p-1 hover:bg-slate-800"
+                style={{ color: 'var(--color-text-tertiary)' }}
               >
                 <X className="h-5 w-5" />
               </button>
@@ -473,7 +479,7 @@ export function PrimaAndScheduledView() {
                 <select
                   value={primaMember}
                   onChange={(e) => setPrimaMember(e.target.value)}
-                  className="w-full rounded-xl border px-3 py-2 text-sm focus:border-amber-400 focus:outline-none input"
+                  className="w-full rounded-xl border px-3 py-2 text-sm focus:border-amber-400 focus:outline-none select"
                 >
                   <option value="">Compartido</option>
                   {members.map((m) => (
@@ -487,13 +493,14 @@ export function PrimaAndScheduledView() {
                 <button
                   type="button"
                   onClick={() => setPrimaModal(null)}
-                  className="rounded-xl border px-4 py-2 text-xs" style={{ borderColor: 'var(--color-border-secondary)', color: 'var(--color-text-tertiary)' }}
+                  className="rounded-xl border px-4 py-2 text-xs"
+                  style={{ borderColor: 'var(--color-border-secondary)', color: 'var(--color-text-tertiary)' }}
                 >
                   Cancelar
                 </button>
                 <button
                   type="submit"
-                  className="rounded-xl bg-amber-400 px-4 py-2 text-xs font-semibold text-slate-950 hover:bg-amber-300"
+                  className="rounded-xl bg-violet-500 px-4 py-2 text-xs font-semibold text-slate-950 hover:bg-violet-400"
                 >
                   Guardar
                 </button>
@@ -508,13 +515,14 @@ export function PrimaAndScheduledView() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-xs">
           <div className="w-full max-w-md rounded-2xl border p-5" style={{ borderColor: 'var(--color-border-primary)', backgroundColor: 'var(--color-bg-modal)' }}>
             <div className="mb-3 flex items-center justify-between">
-              <h3 className="text-base font-bold" style={{ color: 'var(--color-text-primary)' }}> 
+              <h3 className="text-base font-bold" style={{ color: 'var(--color-text-primary)' }}>
                 Nuevo pago programado / pendiente
               </h3>
               <button
                 type="button"
                 onClick={() => setSchedModalOpen(false)}
-                className="rounded-lg p-1 hover:bg-slate-800" style={{ color: 'var(--color-text-tertiary)' }}
+                className="rounded-lg p-1 hover:bg-slate-800"
+                style={{ color: 'var(--color-text-tertiary)' }}
               >
                 <X className="h-5 w-5" />
               </button>
@@ -571,7 +579,7 @@ export function PrimaAndScheduledView() {
                     onChange={(e) =>
                       setSchedRecurrence(e.target.value as RecurrenceType)
                     }
-                    className="w-full rounded-xl border px-3 py-2 text-sm focus:border-cyan-500 focus:outline-none input"
+                    className="w-full rounded-xl border px-3 py-2 text-sm focus:border-cyan-500 focus:outline-none select"
                   >
                     <option value="once">Una vez</option>
                     <option value="monthly">Mensual</option>
@@ -587,7 +595,7 @@ export function PrimaAndScheduledView() {
                   <select
                     value={schedMember}
                     onChange={(e) => setSchedMember(e.target.value)}
-                    className="w-full rounded-xl border px-3 py-2 text-sm focus:border-cyan-500 focus:outline-none input"
+                    className="w-full rounded-xl border px-3 py-2 text-sm focus:border-cyan-500 focus:outline-none select"
                   >
                     <option value="">Compartido</option>
                     {members.map((m) => (
@@ -606,7 +614,7 @@ export function PrimaAndScheduledView() {
                   <select
                     value={schedFund}
                     onChange={(e) => setSchedFund(e.target.value as FundType)}
-                    className="w-full rounded-xl border px-3 py-2 text-sm focus:border-cyan-500 focus:outline-none input"
+                    className="w-full rounded-xl border px-3 py-2 text-sm focus:border-cyan-500 focus:outline-none select"
                   >
                     <option value="salary">Salario</option>
                     <option value="prima">Prima</option>
@@ -620,7 +628,7 @@ export function PrimaAndScheduledView() {
                   <select
                     value={schedCategory}
                     onChange={(e) => setSchedCategory(e.target.value)}
-                    className="w-full rounded-xl border px-3 py-2 text-sm focus:border-cyan-500 focus:outline-none input"
+                    className="w-full rounded-xl border px-3 py-2 text-sm focus:border-cyan-500 focus:outline-none select"
                   >
                     <option value="">Sin categoría</option>
                     {categories
@@ -640,7 +648,7 @@ export function PrimaAndScheduledView() {
                 <select
                   value={schedDebt}
                   onChange={(e) => setSchedDebt(e.target.value)}
-                  className="w-full rounded-xl border px-3 py-2 text-sm focus:border-cyan-500 focus:outline-none input"
+                  className="w-full rounded-xl border px-3 py-2 text-sm focus:border-cyan-500 focus:outline-none select"
                 >
                   <option value="">Ninguna</option>
                   {debts.map((d) => (
@@ -654,7 +662,8 @@ export function PrimaAndScheduledView() {
                 <button
                   type="button"
                   onClick={() => setSchedModalOpen(false)}
-                  className="rounded-xl border px-4 py-2 text-xs" style={{ borderColor: 'var(--color-border-secondary)', color: 'var(--color-text-tertiary)' }}
+                  className="rounded-xl border px-4 py-2 text-xs"
+                  style={{ borderColor: 'var(--color-border-secondary)', color: 'var(--color-text-tertiary)' }}
                 >
                   Cancelar
                 </button>
@@ -673,11 +682,11 @@ export function PrimaAndScheduledView() {
       {/* Modal Confirmar Pago */}
       {payingItem && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-xs">
-          <div className="w-full max-w-sm rounded-2xl border border-slate-800 bg-slate-900 p-5">
-            <h3 className="text-base font-bold" style={{ color: 'var(--color-text-primary)' }}> 
+          <div className="w-full max-w-sm rounded-2xl border p-5" style={{ borderColor: 'var(--color-border-primary)', backgroundColor: 'var(--color-bg-modal)' }}>
+            <h3 className="text-base font-bold" style={{ color: 'var(--color-text-primary)' }}>
               Confirmar pago: {payingItem.title}
             </h3>
-            <p className="mt-1 text-xs text-slate-400">
+            <p className="mt-1 text-xs" style={{ color: 'var(--color-text-tertiary)' }}>
               Se creará la transacción automáticamente (y se descontará de la deuda si está vinculada).
             </p>
             <form onSubmit={handleConfirmPaid} className="mt-4 space-y-3">
@@ -699,7 +708,8 @@ export function PrimaAndScheduledView() {
                 <button
                   type="button"
                   onClick={() => setPayingItem(null)}
-                  className="rounded-xl border px-4 py-2 text-xs" style={{ borderColor: 'var(--color-border-secondary)', color: 'var(--color-text-tertiary)' }}
+                  className="rounded-xl border px-4 py-2 text-xs"
+                  style={{ borderColor: 'var(--color-border-secondary)', color: 'var(--color-text-tertiary)' }}
                 >
                   Cancelar
                 </button>

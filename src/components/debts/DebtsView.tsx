@@ -26,6 +26,7 @@ import type {
   FundType,
   RateType,
 } from '../../types/database'
+import { confirmDialog, notifySuccess } from '../../utils/alerts'
 import { formatCurrency } from '../../utils/currency'
 import { getCurrentPrimaPeriod, getTodayIso } from '../../utils/dates'
 
@@ -242,8 +243,15 @@ export function DebtsView() {
 
   const handleDelete = async (debt: Debt) => {
     if (!user || !householdId) return
-    if (!window.confirm(`¿Eliminar la deuda "${debt.name}"?`)) return
+    const ok = await confirmDialog({
+      title: '¿Eliminar deuda?',
+      text: `Se eliminará "${debt.name}" de tu lista de créditos. Esta acción no se puede deshacer.`,
+      confirmText: 'Sí, eliminar',
+      icon: 'warning',
+    })
+    if (!ok) return
     await deleteDebt({ householdId, userId: user.id }, debt.id)
+    notifySuccess('Deuda eliminada', debt.name)
   }
 
   return (

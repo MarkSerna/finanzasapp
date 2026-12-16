@@ -85,26 +85,26 @@ function StrategyCard({
       </div>
 
       {result.unpayable ? (
-        <div className="mt-4 rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-200">
+        <div className="mt-4 rounded-xl border p-3 text-xs" style={{ borderColor: 'var(--color-rose-light)', backgroundColor: 'var(--color-rose-bg)', color: 'var(--color-rose-text)' }}>
           Con el pago actual los intereses superan la cuota mensual de al menos una deuda. Aumenta el excedente para simular liquidación.
         </div>
       ) : (
         <>
           <div className="mt-4 grid grid-cols-2 gap-2.5">
-            <div className="rounded-xl bg-slate-950/80 p-3">
-              <p className="text-[10px] text-slate-400">Libre de deudas en</p>
-              <p className="mt-0.5 text-lg font-bold text-white">
+            <div className="rounded-xl p-3" style={{ backgroundColor: 'var(--color-bg-secondary)' }}>
+              <p className="text-[10px]" style={{ color: 'var(--color-text-tertiary)' }}>Libre de deudas en</p>
+              <p className="mt-0.5 text-lg font-bold" style={{ color: 'var(--color-text-primary)' }}>
                 {result.monthsToDebtFree}{' '}
                 <span className="text-xs font-normal text-slate-400">meses</span>
               </p>
-              <p className="text-[10px] text-emerald-400">
+              <p className="text-[10px]" style={{ color: 'var(--color-emerald)' }}>
                 {result.projectedFreeDate}
               </p>
             </div>
 
-            <div className="rounded-xl bg-slate-950/80 p-3">
-              <p className="text-[10px] text-slate-400">Intereses ahorrados</p>
-              <p className="mt-0.5 text-lg font-bold text-emerald-400 tabular-nums">
+            <div className="rounded-xl p-3" style={{ backgroundColor: 'var(--color-bg-secondary)' }}>
+              <p className="text-[10px]" style={{ color: 'var(--color-text-tertiary)' }}>Intereses ahorrados</p>
+              <p className="mt-0.5 text-lg font-bold tabular-nums" style={{ color: 'var(--color-emerald)' }}>
                 {formatCurrency(result.interestSavedVsMinimums, currency)}
               </p>
               <p className="text-[10px]" style={{ color: 'var(--color-text-muted)' }}>
@@ -121,15 +121,15 @@ function StrategyCard({
               {result.payoffOrder.map((step, idx) => (
                 <div
                   key={step.debtId}
-                  className="flex items-center justify-between rounded-lg bg-slate-950/60 px-2.5 py-1.5 text-xs"
+                  className="flex items-center justify-between rounded-lg px-2.5 py-1.5 text-xs" style={{ backgroundColor: 'var(--color-bg-secondary)' }}
                 >
-                  <span className="truncate text-slate-200">
-                    <span className="mr-1.5 font-bold text-emerald-400">
+                  <span className="truncate" style={{ color: 'var(--color-text-secondary)' }}>
+                    <span className="mr-1.5 font-bold" style={{ color: 'var(--color-emerald)' }}>
                       #{idx + 1}
                     </span>
                     {step.debtName}
                   </span>
-                  <span className="shrink-0 text-[11px] text-slate-400">
+                  <span className="shrink-0 text-[11px]" style={{ color: 'var(--color-text-tertiary)' }}>
                     Mes {step.payoffMonth} ({step.payoffDateLabel})
                   </span>
                 </div>
@@ -314,7 +314,7 @@ export function AiAdvisorView() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <div className="flex items-center gap-2">
-            <Bot className="h-5 w-5 text-emerald-400" />
+            <Bot className="h-5 w-5" style={{ color: 'var(--color-emerald)' }} />
             <h2 className="text-xl font-bold" style={{ color: 'var(--color-text-primary)' }}> 
               Asesor IA y Simulador de Deudas
             </h2>
@@ -325,8 +325,8 @@ export function AiAdvisorView() {
         </div>
 
         {analyzing && (
-          <span className="inline-flex items-center gap-1.5 text-xs text-emerald-400">
-            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+          <span className="inline-flex items-center gap-1.5 text-xs" style={{ color: 'var(--color-emerald)' }}>
+            <Loader2 className="h-3.5 w-3.5 animate-spin" style={{ color: 'var(--color-emerald)' }} />
             Calculando...
           </span>
         )}
@@ -336,52 +336,52 @@ export function AiAdvisorView() {
       {analysis && (
         <>
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-4">
-              <p className="text-[11px] font-medium text-emerald-200/80">
+            <div className="rounded-2xl border p-4" style={{ borderColor: 'var(--color-emerald-light)', backgroundColor: 'var(--color-emerald-bg)' }}>
+              <p className="text-[11px] font-medium" style={{ color: 'var(--color-emerald-text)' }}>
                 Flujo libre real / mes
               </p>
-              <p className="mt-1 text-lg font-bold text-emerald-300 tabular-nums sm:text-xl">
+              <p className="mt-1 text-lg font-bold tabular-nums sm:text-xl" style={{ color: 'var(--color-emerald)' }}>
                 {formatCurrency(analysis.realFreeCashFlow, currency)}
               </p>
-              <p className="mt-0.5 text-[10px] text-emerald-200/60">
+              <p className="mt-0.5 text-[10px]" style={{ color: 'var(--color-emerald-text)' }}>
                 Promedio últimos {analysis.monthsAnalyzed} mes(es)
               </p>
             </div>
 
             <div className="rounded-2xl border p-4" style={{ borderColor: 'var(--color-border-primary)', backgroundColor: 'var(--color-bg-card)' }}>
               <p className="text-[11px]" style={{ color: 'var(--color-text-tertiary)' }}> Ingresos promedio</p>
-              <p className="mt-1 text-lg font-bold text-white tabular-nums">
+              <p className="mt-1 text-lg font-bold tabular-nums" style={{ color: 'var(--color-text-primary)' }}>
                 {formatCurrency(analysis.avgMonthlyIncome, currency)}
               </p>
             </div>
 
             <div className="rounded-2xl border p-4" style={{ borderColor: 'var(--color-border-primary)', backgroundColor: 'var(--color-bg-card)' }}>
               <p className="text-[11px]" style={{ color: 'var(--color-text-tertiary)' }}> Esenciales promedio</p>
-              <p className="mt-1 text-lg font-bold text-slate-200 tabular-nums">
+              <p className="mt-1 text-lg font-bold tabular-nums" style={{ color: 'var(--color-text-secondary)' }}>
                 {formatCurrency(analysis.avgEssentialExpenses, currency)}
               </p>
             </div>
 
             <div className="rounded-2xl border p-4" style={{ borderColor: 'var(--color-border-primary)', backgroundColor: 'var(--color-bg-card)' }}>
               <p className="text-[11px]" style={{ color: 'var(--color-text-tertiary)' }}> Mínimos de deudas</p>
-              <p className="mt-1 text-lg font-bold text-rose-400 tabular-nums">
+              <p className="mt-1 text-lg font-bold tabular-nums" style={{ color: 'var(--color-rose)' }}>
                 {formatCurrency(analysis.totalMinimumDebtPayments, currency)}
               </p>
             </div>
           </div>
 
           {/* Simulador de excedente mensual */}
-          <section className="rounded-2xl border border-slate-800 bg-slate-900/80 p-4 sm:p-5">
+          <section className="rounded-2xl border p-4 sm:p-5" style={{ borderColor: 'var(--color-border-primary)', backgroundColor: 'var(--color-bg-card)' }}>
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <TrendingDown className="h-4 w-4 text-emerald-400" />
+                <TrendingDown className="h-4 w-4" style={{ color: 'var(--color-emerald)' }} />
                 <h3 className="text-sm font-bold" style={{ color: 'var(--color-text-primary)' }}> 
                   Simulador de Liquidación: Avalancha vs. Bola de Nieve
                 </h3>
               </div>
               <span className="text-xs text-slate-400">
                 Excedente aplicado:{' '}
-                <strong className="text-emerald-400">
+                <strong style={{ color: 'var(--color-emerald)' }}> 
                   {formatCurrency(analysis.appliedExtraPayment, currency)}/mes
                 </strong>
               </span>
@@ -398,7 +398,7 @@ export function AiAdvisorView() {
                 value={extraInput}
                 onChange={(e) => setExtraInput(e.target.value)}
                 placeholder={`Excedente mensual (${formatCurrency(analysis.realFreeCashFlow, currency)})`}
-                className="min-w-52 flex-1 rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-xs text-white placeholder-slate-500 focus:border-emerald-500 focus:outline-none"
+                className="min-w-52 flex-1 rounded-xl border px-3 py-2 text-xs focus:border-emerald-500 focus:outline-none input"
               />
               <button
                 type="submit"
@@ -422,7 +422,7 @@ export function AiAdvisorView() {
                 <button
                   type="button"
                   onClick={handleAddHalfAntSavings}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs font-semibold text-amber-200 hover:bg-amber-500/20"
+                  className="inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold hover:bg-amber-500/20" style={{ borderColor: 'var(--color-amber-light)', backgroundColor: 'var(--color-amber-bg)', color: 'var(--color-amber-text)' }}
                 >
                   <Coffee className="h-3.5 w-3.5" />+50% hormiga (
                   {formatCurrency(
@@ -435,7 +435,7 @@ export function AiAdvisorView() {
             </form>
 
             {analysis.activeDebtsCount === 0 ? (
-              <div className="rounded-xl border border-dashed border-slate-800 bg-slate-950/50 p-6 text-center text-xs text-slate-400">
+              <div className="rounded-xl border border-dashed p-6 text-center text-xs" style={{ borderColor: 'var(--color-border-primary)', backgroundColor: 'var(--color-bg-secondary)', color: 'var(--color-text-tertiary)' }}>
                 Registra tus créditos activos en la pestaña <strong>Deudas</strong> para comparar Avalancha vs. Bola de Nieve con tus tasas reales.
               </div>
             ) : (
@@ -472,9 +472,9 @@ export function AiAdvisorView() {
                   {analysis.budgetDeviations.map((dev) => (
                     <div
                       key={dev.categoryId}
-                      className="flex items-center justify-between rounded-xl border border-slate-800 bg-slate-950/70 px-3 py-2 text-xs"
+                      className="flex items-center justify-between rounded-xl border px-3 py-2 text-xs" style={{ borderColor: 'var(--color-border-primary)', backgroundColor: 'var(--color-bg-secondary)' }}
                     >
-                      <span className="font-medium text-slate-200">
+                      <span className="font-medium" style={{ color: 'var(--color-text-secondary)' }}>
                         {dev.categoryName}
                       </span>
                       <span
@@ -515,20 +515,20 @@ export function AiAdvisorView() {
                   {analysis.antExpenses.topClusters.map((c) => (
                     <div
                       key={c.label}
-                      className="flex items-center justify-between rounded-xl bg-slate-950/70 px-3 py-2 text-xs"
+                      className="flex items-center justify-between rounded-xl px-3 py-2 text-xs" style={{ backgroundColor: 'var(--color-bg-secondary)' }}
                     >
-                      <span className="truncate text-slate-300">
+                      <span className="truncate" style={{ color: 'var(--color-text-tertiary)' }}>
                         {c.label}{' '}
-                        <span className="text-slate-500">({c.count}x)</span>
+                        <span style={{ color: 'var(--color-text-muted)' }}>({c.count}x)</span>
                       </span>
-                      <span className="font-semibold text-rose-300 tabular-nums">
+                      <span className="font-semibold tabular-nums" style={{ color: 'var(--color-rose)' }}>
                         {formatCurrency(c.totalAmount, currency)}
                       </span>
                     </div>
                   ))}
-                  <p className="pt-1 text-[11px] text-slate-400">
+                  <p className="pt-1 text-[11px]" style={{ color: 'var(--color-text-tertiary)' }}>
                     Proyección anual:{' '}
-                    <strong className="text-slate-200">
+                    <strong style={{ color: 'var(--color-text-secondary)' }}> 
                       {formatCurrency(
                         analysis.antExpenses.annualizedTotal,
                         currency,
@@ -541,37 +541,37 @@ export function AiAdvisorView() {
           </div>
 
           {/* Recomendaciones Instantáneas (Capa 1) + LLM Local bajo demanda (Capa 2) */}
-          <section className="rounded-2xl border border-slate-800 bg-slate-900/80 p-4 sm:p-5">
+          <section className="rounded-2xl border p-4 sm:p-5" style={{ borderColor: 'var(--color-border-primary)', backgroundColor: 'var(--color-bg-card)' }}>
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <Sparkles className="h-4 w-4 text-emerald-400" />
+                <Sparkles className="h-4 w-4" style={{ color: 'var(--color-emerald)' }} />
                 <h3 className="text-sm font-bold" style={{ color: 'var(--color-text-primary)' }}> 
                   Recomendaciones Accionables
                 </h3>
               </div>
-              <span className="rounded-full border border-slate-700 bg-slate-950 px-2.5 py-0.5 text-[10px] font-medium text-slate-300">
+              <span className="rounded-full border px-2.5 py-0.5 text-[10px] font-medium" style={{ borderColor: 'var(--color-border-secondary)', backgroundColor: 'var(--color-bg-secondary)', color: 'var(--color-text-tertiary)' }}>
                 {loadedModel
                   ? `LLM Local activo: ${loadedModel.split('/')[1]}`
                   : 'Motor de reglas instantáneo (offline)'}
               </span>
             </div>
 
-            <ul className="space-y-2 text-xs text-slate-200">
+            <ul className="space-y-2 text-xs" style={{ color: 'var(--color-text-secondary)' }}> 
               {analysis.ruleBasedAdvice.map((tip, idx) => (
                 <li
                   key={idx}
-                  className="flex items-start gap-2 rounded-xl bg-slate-950/70 p-3"
+                  className="flex items-start gap-2 rounded-xl p-3" style={{ backgroundColor: 'var(--color-bg-secondary)' }}
                 >
-                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
+                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" style={{ color: 'var(--color-emerald)' }} />
                   <span>{tip}</span>
                 </li>
               ))}
             </ul>
 
             {/* Panel Capa 2: LLM Local Opcional */}
-            <div className="mt-5 border-t border-slate-800 pt-4">
-              <div className="mb-3 flex items-center gap-2 text-xs font-semibold text-slate-200">
-                <Cpu className="h-4 w-4 text-cyan-400" />
+            <div className="mt-5 border-t pt-4" style={{ borderColor: 'var(--color-border-primary)' }}>
+              <div className="mb-3 flex items-center gap-2 text-xs font-semibold" style={{ color: 'var(--color-text-secondary)' }}> 
+                <Cpu className="h-4 w-4" style={{ color: 'var(--color-cyan)' }} />
                 Capa 2: IA Generativa Local (Transformers.js ONNX q4 — Opcional)
               </div>
 
@@ -582,7 +582,7 @@ export function AiAdvisorView() {
                   onChange={(e) =>
                     setSelectedModel(e.target.value as LocalLlmModelId)
                   }
-                  className="min-w-60 flex-1 rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-xs text-white focus:border-cyan-500 focus:outline-none"
+                  className="min-w-60 flex-1 rounded-xl border px-3 py-2 text-xs focus:border-cyan-500 focus:outline-none select"
                 >
                   {LOCAL_MODELS.map((m) => (
                     <option key={m.id} value={m.id}>
@@ -595,16 +595,16 @@ export function AiAdvisorView() {
                   type="button"
                   disabled={loadingModel || loadedModel === selectedModel}
                   onClick={() => handleLoadModel()}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-cyan-500/40 bg-cyan-500/15 px-3.5 py-2 text-xs font-semibold text-cyan-200 transition-colors hover:bg-cyan-500/25 disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold transition-colors hover:bg-cyan-500/25 disabled:opacity-50" style={{ borderColor: 'var(--color-cyan-light)', backgroundColor: 'var(--color-cyan-bg)', color: 'var(--color-cyan-text)' }}
                 >
                   {loadingModel ? (
                     <>
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" style={{ color: 'var(--color-emerald)' }} />
                       Descargando...
                     </>
                   ) : loadedModel === selectedModel ? (
                     <>
-                      <CheckCircle2 className="h-3.5 w-3.5" />
+                      <CheckCircle2 className="h-3.5 w-3.5" style={{ color: 'var(--color-emerald)' }} />
                       Modelo en caché
                     </>
                   ) : (
@@ -627,15 +627,15 @@ export function AiAdvisorView() {
                   </div>
                   <div className="h-2 w-full overflow-hidden rounded-full" style={{ backgroundColor: 'var(--color-bg-tertiary)' }}> 
                     <div
-                      className="h-full rounded-full bg-cyan-400 transition-all"
-                      style={{ width: `${modelProgress.progress}%` }}
+                      className="h-full rounded-full transition-all"
+                      style={{ width: `${modelProgress.progress}%`, backgroundColor: 'var(--color-cyan-light)' }}
                     />
                   </div>
                 </div>
               )}
 
               {modelError && (
-                <p className="mt-2.5 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-200">
+                <p className="mt-2.5 rounded-xl border px-3 py-2 text-xs" style={{ borderColor: 'var(--color-rose-light)', backgroundColor: 'var(--color-rose-bg)', color: 'var(--color-rose-text)' }}>
                   {modelError} (El motor de reglas sigue funcionando al 100%).
                 </p>
               )}
@@ -647,7 +647,7 @@ export function AiAdvisorView() {
                   value={question}
                   onChange={(e) => setQuestion(e.target.value)}
                   placeholder="Pregunta sobre tus finanzas (ej. ¿Qué deuda conviene abonar primero?)"
-                  className="flex-1 rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-xs text-white placeholder-slate-500 focus:border-emerald-500 focus:outline-none"
+                  className="flex-1 rounded-xl border px-3 py-2 text-xs focus:border-emerald-500 focus:outline-none input"
                 />
                 <button
                   type="submit"
@@ -664,8 +664,8 @@ export function AiAdvisorView() {
               </form>
 
               {aiResponse && (
-                <div className="mt-3 rounded-xl border border-emerald-500/25 bg-slate-950/90 p-3.5 text-xs whitespace-pre-line text-slate-200">
-                  <p className="mb-1.5 text-[10px] font-semibold uppercase tracking-wide text-emerald-400">
+                <div className="mt-3 rounded-xl border p-3.5 text-xs whitespace-pre-line" style={{ borderColor: 'var(--color-emerald-light)', backgroundColor: 'var(--color-bg-secondary)', color: 'var(--color-text-secondary)' }}>
+                  <p className="mb-1.5 text-[10px] font-semibold uppercase tracking-wide" style={{ color: 'var(--color-emerald)' }}>
                     {aiResponse.source === 'llm'
                       ? 'Respuesta generada por IA Local (ONNX q4)'
                       : 'Respuesta del Motor de Reglas (Instantáneo)'}
