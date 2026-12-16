@@ -1,7 +1,7 @@
 {
-  "versionCode": 1,
-  "versionName": "1.0.0",
-  "releasedAt": "2026-12-16T16:35:00.000Z",
-  "notes": "Versión inicial de FinanzasApp con dashboard, presupuesto, deudas, mercado, hogar compartido y recordatorios diarios.",
-  "apkUrl": "https://github.com/MarkSerna/finanzasapp/releases/download/v1.0.0/finanzasapp-v1.0.0.apk"
+  "versionCode": 2,
+  "versionName": "1.0.1",
+  "releasedAt": "2026-12-16T16:44:13.357Z",
+  "notes": "Nuevas mejoras y correcciones",
+  "apkUrl": "https://github.com/MarkSerna/finanzasapp/releases/download/v1.0.1/finanzasapp-v1.0.1.apk"
 }
