@@ -5,6 +5,12 @@ import { formatCurrency } from '../utils/currency'
 
 export type NotificationPermissionState = 'granted' | 'denied' | 'prompt' | 'unsupported'
 
+export interface DailyReminderConfig {
+  enabled: boolean
+  hour: number
+  minute: number
+}
+
 export interface ReminderItem {
   id: number
   key: string
@@ -14,8 +20,41 @@ export interface ReminderItem {
   timing: 'day_before' | 'same_day'
 }
 
+const DAILY_REMINDER_NOTIFICATION_ID = 900001
+const DAILY_REMINDER_CONFIG_KEY = 'finanzas-daily-reminder-v1'
 const WEB_TIMERS: number[] = []
 const WEB_SHOWN_STORAGE_KEY = 'finanzas-app-notified-keys'
+
+export const DEFAULT_DAILY_REMINDER: DailyReminderConfig = {
+  enabled: true,
+  hour: 20,
+  minute: 0,
+}
+
+export function loadDailyReminderConfig(): DailyReminderConfig {
+  try {
+    const raw = window.localStorage.getItem(DAILY_REMINDER_CONFIG_KEY)
+    if (!raw) return DEFAULT_DAILY_REMINDER
+    const parsed = JSON.parse(raw) as Partial<DailyReminderConfig>
+    const hour = Number(parsed.hour)
+    const minute = Number(parsed.minute)
+    return {
+      enabled: typeof parsed.enabled === 'boolean' ? parsed.enabled : true,
+      hour: Number.isFinite(hour) && hour >= 0 && hour <= 23 ? hour : 20,
+      minute: Number.isFinite(minute) && minute >= 0 && minute <= 59 ? minute : 0,
+    }
+  } catch {
+    return DEFAULT_DAILY_REMINDER
+  }
+}
+
+export function saveDailyReminderConfig(config: DailyReminderConfig): void {
+  try {
+    window.localStorage.setItem(DAILY_REMINDER_CONFIG_KEY, JSON.stringify(config))
+  } catch {
+    // ignorar si localStorage no está disponible
+  }
+}
 
 function hashToNotificationId(input: string): number {
   let hash = 0
@@ -23,7 +62,10 @@ function hashToNotificationId(input: string): number {
     hash = (hash * 31 + input.charCodeAt(i)) | 0
   }
   const positive = Math.abs(hash) % 2147483000
-  return positive === 0 ? 1 : positive
+  if (positive === 0 || positive === DAILY_REMINDER_NOTIFICATION_ID) {
+    return 1
+  }
+  return positive
 }
 
 function buildLocalDateAtNine(year: number, monthIndex: number, day: number): Date {
@@ -78,7 +120,6 @@ export function buildUpcomingReminders(params: {
 
     const dateStamp = `${dueDate.getFullYear()}-${String(dueDate.getMonth() + 1).padStart(2, '0')}-${String(dueDate.getDate()).padStart(2, '0')}`
 
-    // Recordatorio 1 día antes
     const endOfDayBefore = new Date(
       dayBefore.getFullYear(),
       dayBefore.getMonth(),
@@ -99,7 +140,6 @@ export function buildUpcomingReminders(params: {
       })
     }
 
-    // Recordatorio el mismo día
     const endOfDueDay = new Date(
       dueDate.getFullYear(),
       dueDate.getMonth(),
@@ -176,6 +216,35 @@ export async function requestNotificationPermission(): Promise<NotificationPermi
   return 'prompt'
 }
 
+export async function sendTestNotification(): Promise<boolean> {
+  let perm = await getNotificationPermissionStatus()
+  if (perm === 'prompt') {
+    perm = await requestNotificationPermission()
+  }
+  if (perm !== 'granted') return false
+
+  const title = 'FinanzasApp — Recordatorio diario'
+  const body =
+    '¿Ya registraste tus movimientos y gastos hormiga de hoy? Toma 30 segundos mantener tu presupuesto al día.'
+
+  if (Capacitor.isNativePlatform()) {
+    await LocalNotifications.schedule({
+      notifications: [
+        {
+          id: 900099,
+          title,
+          body,
+          schedule: { at: new Date(Date.now() + 2000), allowWhileIdle: true },
+        },
+      ],
+    })
+    return true
+  }
+
+  new Notification(title, { body, icon: '/favicon.svg' })
+  return true
+}
+
 function getShownWebKeys(): Set<string> {
   try {
     const raw = window.localStorage.getItem(WEB_SHOWN_STORAGE_KEY)
@@ -206,13 +275,14 @@ function clearWebTimers(): void {
 }
 
 /**
- * Programa recordatorios (1 día antes y el mismo día del vencimiento)
- * usando @capacitor/local-notifications en Android y Notification API en PC Web.
+ * Programa recordatorios de vencimientos (1 día antes y el mismo día)
+ * más el recordatorio diario configurable para registrar movimientos.
  */
 export async function syncPaymentReminders(params: {
   scheduledPayments: ScheduledPayment[]
   debts: Debt[]
   currency: CurrencyCode
+  dailyReminder?: DailyReminderConfig
 }): Promise<{ scheduledCount: number; permission: NotificationPermissionState }> {
   const permission = await getNotificationPermissionStatus()
   if (permission !== 'granted') {
@@ -220,6 +290,7 @@ export async function syncPaymentReminders(params: {
   }
 
   const now = new Date()
+  const dailyConfig = params.dailyReminder ?? loadDailyReminderConfig()
   const reminders = buildUpcomingReminders({ ...params, now })
 
   if (Capacitor.isNativePlatform()) {
@@ -228,7 +299,9 @@ export async function syncPaymentReminders(params: {
       await LocalNotifications.cancel({ notifications: pending.notifications })
     }
 
-    const futureReminders = reminders
+    const notificationsToSchedule: Parameters<
+      typeof LocalNotifications.schedule
+    >[0]['notifications'] = reminders
       .map((item) => {
         const at =
           item.triggerAt.getTime() <= now.getTime()
@@ -241,20 +314,32 @@ export async function syncPaymentReminders(params: {
           schedule: { at, allowWhileIdle: true },
         }
       })
-      .slice(0, 60)
+      .slice(0, 58)
 
-    if (futureReminders.length > 0) {
-      await LocalNotifications.schedule({ notifications: futureReminders })
+    if (dailyConfig.enabled) {
+      notificationsToSchedule.push({
+        id: DAILY_REMINDER_NOTIFICATION_ID,
+        title: '¿Registraste tus movimientos de hoy?',
+        body: 'Toma 30 segundos para anotar tus gastos, ingresos o gastos hormiga del día en FinanzasApp.',
+        schedule: {
+          on: { hour: dailyConfig.hour, minute: dailyConfig.minute },
+          repeats: true,
+          allowWhileIdle: true,
+        },
+      })
     }
 
-    return { scheduledCount: futureReminders.length, permission }
+    if (notificationsToSchedule.length > 0) {
+      await LocalNotifications.schedule({ notifications: notificationsToSchedule })
+    }
+
+    return { scheduledCount: notificationsToSchedule.length, permission }
   }
 
   // Plataforma PC Web (Notification API)
   clearWebTimers()
   const shownKeys = getShownWebKeys()
   const maxDelayMs = 24 * 60 * 60 * 1000
-  let scheduledCount = 0
 
   for (const item of reminders) {
     if (shownKeys.has(item.key)) continue
@@ -266,7 +351,6 @@ export async function syncPaymentReminders(params: {
         icon: '/favicon.svg',
       })
       markWebKeyShown(item.key)
-      scheduledCount += 1
     } else if (delay <= maxDelayMs) {
       const timerId = window.setTimeout(() => {
         if (Notification.permission === 'granted' && !getShownWebKeys().has(item.key)) {
@@ -278,9 +362,42 @@ export async function syncPaymentReminders(params: {
         }
       }, delay)
       WEB_TIMERS.push(timerId)
-      scheduledCount += 1
     }
   }
 
-  return { scheduledCount: reminders.length, permission }
+  // Recordatorio diario en PC Web
+  if (dailyConfig.enabled) {
+    const todayStamp = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
+    const dailyKey = `daily:${todayStamp}`
+    const target = new Date(
+      now.getFullYear(),
+      now.getMonth(),
+      now.getDate(),
+      dailyConfig.hour,
+      dailyConfig.minute,
+      0,
+      0,
+    )
+    if (target.getTime() <= now.getTime()) {
+      target.setDate(target.getDate() + 1)
+    }
+    const delay = target.getTime() - now.getTime()
+    if (delay > 0 && delay <= maxDelayMs) {
+      const timerId = window.setTimeout(() => {
+        if (Notification.permission === 'granted' && !getShownWebKeys().has(dailyKey)) {
+          new Notification('¿Registraste tus movimientos de hoy?', {
+            body: 'Toma 30 segundos para anotar tus gastos, ingresos o gastos hormiga del día.',
+            icon: '/favicon.svg',
+          })
+          markWebKeyShown(dailyKey)
+        }
+      }, delay)
+      WEB_TIMERS.push(timerId)
+    }
+  }
+
+  return {
+    scheduledCount: reminders.length + (dailyConfig.enabled ? 1 : 0),
+    permission,
+  }
 }

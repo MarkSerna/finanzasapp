@@ -4,6 +4,7 @@ import {
   Bell,
   BellOff,
   CheckCircle2,
+  Clock,
   Coffee,
   Database,
   Download,
@@ -12,6 +13,7 @@ import {
   Moon,
   RefreshCw,
   Save,
+  Send,
   Smartphone,
   Sun,
   Trash2,
@@ -30,7 +32,7 @@ import {
 } from '../../services/appUpdater'
 import { clearLocalCacheForHousehold } from '../../services/syncEngine'
 import type { CurrencyCode } from '../../types/database'
-import { confirmDialog, notifySuccess } from '../../utils/alerts'
+import { confirmDialog, notifyError, notifySuccess } from '../../utils/alerts'
 import { CURRENCY_CONFIGS, formatCurrency } from '../../utils/currency'
 import { exportTransactionsToJson } from '../../utils/exportData'
 
@@ -38,7 +40,55 @@ export function SettingsView() {
   const { user, profile, householdId, updateProfileSettings } = useAuth()
   const { isOnline, isSyncing, pendingCount, lastSyncedAt, triggerSync } = useSync()
   const { theme, setTheme } = useTheme()
-  const { permission, scheduledCount, enableNotifications } = usePaymentReminders()
+  const {
+    permission,
+    scheduledCount,
+    dailyReminder,
+    enableNotifications,
+    updateDailyReminder,
+    triggerTestNotification,
+  } = usePaymentReminders()
+
+  const dailyTimeValue = `${String(dailyReminder.hour).padStart(2, '0')}:${String(
+    dailyReminder.minute,
+  ).padStart(2, '0')}`
+
+  const handleToggleDailyReminder = async (enabled: boolean) => {
+    await updateDailyReminder({ ...dailyReminder, enabled })
+    notifySuccess(
+      enabled ? 'Recordatorio diario activado' : 'Recordatorio diario desactivado',
+      enabled
+        ? `Te avisaremos todos los días a las ${dailyTimeValue} para registrar tus movimientos.`
+        : 'Ya no recibirás el recordatorio diario.',
+    )
+  }
+
+  const handleDailyTimeChange = async (timeStr: string) => {
+    const [hStr, mStr] = timeStr.split(':')
+    const hour = Number(hStr)
+    const minute = Number(mStr)
+    if (!Number.isFinite(hour) || !Number.isFinite(minute)) return
+    await updateDailyReminder({ ...dailyReminder, hour, minute })
+    notifySuccess(
+      'Horario actualizado',
+      `Recordatorio diario programado para las ${timeStr}.`,
+    )
+  }
+
+  const handleTestNotification = async () => {
+    const ok = await triggerTestNotification()
+    if (ok) {
+      notifySuccess(
+        'Notificación enviada',
+        'Deberías ver el aviso en tu dispositivo en unos segundos.',
+      )
+    } else {
+      notifyError(
+        'No se pudo enviar',
+        'Verifica que los permisos de notificaciones estén activos en tu navegador o Android.',
+      )
+    }
+  }
 
   const [fullName, setFullName] = useState(profile?.full_name ?? '')
   const [currency, setCurrency] = useState<CurrencyCode>(profile?.currency ?? 'COP')
@@ -433,13 +483,13 @@ export function SettingsView() {
             </h3>
           </div>
           <p
-            className="mb-4 text-xs"
+            className="mb-3 text-xs"
             style={{ color: 'var(--color-text-tertiary)' }}
           >
-            Te avisamos 1 día antes y el mismo día del vencimiento de tus pagos pendientes y cuotas de deudas.
+            Recibe un recordatorio diario para anotar tus gastos y avisos 1 día antes y el mismo día del vencimiento de tus pagos y cuotas.
           </p>
 
-          <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <span
               className="text-xs font-medium"
               style={{ color: 'var(--color-text-secondary)' }}
@@ -457,15 +507,82 @@ export function SettingsView() {
             </span>
 
             {permission !== 'unsupported' && (
-              <button
-                type="button"
-                onClick={() => void enableNotifications()}
-                className="rounded-xl bg-emerald-500 px-3.5 py-2 text-xs font-semibold text-slate-950 hover:bg-emerald-400"
-              >
-                {permission === 'granted' ? 'Reprogramar alertas' : 'Activar alertas'}
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => void enableNotifications()}
+                  className="rounded-xl bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-emerald-400"
+                >
+                  {permission === 'granted' ? 'Reprogramar' : 'Activar alertas'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleTestNotification()}
+                  className="inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors"
+                  style={{
+                    borderColor: 'var(--color-border-primary)',
+                    backgroundColor: 'var(--color-bg-tertiary)',
+                    color: 'var(--color-text-primary)',
+                  }}
+                >
+                  <Send className="h-3.5 w-3.5" />
+                  Probar
+                </button>
+              </div>
             )}
           </div>
+
+          {permission !== 'unsupported' && (
+            <div
+              className="flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3"
+              style={{
+                borderColor: 'var(--color-border-primary)',
+                backgroundColor: 'var(--color-bg-tertiary)',
+              }}
+            >
+              <label className="flex cursor-pointer items-center gap-2.5">
+                <input
+                  type="checkbox"
+                  checked={dailyReminder.enabled}
+                  onChange={(e) => void handleToggleDailyReminder(e.target.checked)}
+                  className="h-4 w-4 rounded accent-emerald-500"
+                />
+                <div>
+                  <p
+                    className="text-xs font-semibold"
+                    style={{ color: 'var(--color-text-primary)' }}
+                  >
+                    Recordatorio diario de movimientos
+                  </p>
+                  <p
+                    className="text-[11px]"
+                    style={{ color: 'var(--color-text-tertiary)' }}
+                  >
+                    ¿Ya registraste tus gastos de hoy?
+                  </p>
+                </div>
+              </label>
+
+              <div className="flex items-center gap-1.5">
+                <Clock
+                  className="h-3.5 w-3.5"
+                  style={{ color: 'var(--color-text-muted)' }}
+                />
+                <input
+                  type="time"
+                  value={dailyTimeValue}
+                  disabled={!dailyReminder.enabled}
+                  onChange={(e) => void handleDailyTimeChange(e.target.value)}
+                  className="rounded-lg border px-2 py-1 text-xs font-semibold focus:border-emerald-500 focus:outline-none disabled:opacity-50"
+                  style={{
+                    borderColor: 'var(--color-border-primary)',
+                    backgroundColor: 'var(--color-bg-secondary)',
+                    color: 'var(--color-text-primary)',
+                  }}
+                />
+              </div>
+            </div>
+          )}
         </section>
       </div>
 

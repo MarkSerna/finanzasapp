@@ -4,8 +4,12 @@ import { useAuth } from '../contexts/AuthContext'
 import { db } from '../lib/db'
 import {
   getNotificationPermissionStatus,
+  loadDailyReminderConfig,
   requestNotificationPermission,
+  saveDailyReminderConfig,
+  sendTestNotification,
   syncPaymentReminders,
+  type DailyReminderConfig,
   type NotificationPermissionState,
 } from '../services/notifications'
 import type { CurrencyCode } from '../types/database'
@@ -17,6 +21,9 @@ export function usePaymentReminders() {
   const [permission, setPermission] =
     useState<NotificationPermissionState>('prompt')
   const [scheduledCount, setScheduledCount] = useState(0)
+  const [dailyReminder, setDailyReminder] = useState<DailyReminderConfig>(() =>
+    loadDailyReminderConfig(),
+  )
 
   const scheduledPayments =
     useLiveQuery(
@@ -47,12 +54,15 @@ export function usePaymentReminders() {
 
   useEffect(() => {
     if (!user || permission !== 'granted') return
-    void syncPaymentReminders({ scheduledPayments, debts, currency }).then(
-      (res) => {
-        setScheduledCount(res.scheduledCount)
-      },
-    )
-  }, [user, permission, scheduledPayments, debts, currency])
+    void syncPaymentReminders({
+      scheduledPayments,
+      debts,
+      currency,
+      dailyReminder,
+    }).then((res) => {
+      setScheduledCount(res.scheduledCount)
+    })
+  }, [user, permission, scheduledPayments, debts, currency, dailyReminder])
 
   const enableNotifications = useCallback(async () => {
     const nextPermission = await requestNotificationPermission()
@@ -62,15 +72,38 @@ export function usePaymentReminders() {
         scheduledPayments,
         debts,
         currency,
+        dailyReminder,
       })
       setScheduledCount(res.scheduledCount)
     }
     return nextPermission
-  }, [user, scheduledPayments, debts, currency])
+  }, [user, scheduledPayments, debts, currency, dailyReminder])
+
+  const updateDailyReminder = useCallback(
+    async (next: DailyReminderConfig) => {
+      setDailyReminder(next)
+      saveDailyReminderConfig(next)
+      if (next.enabled && permission === 'prompt') {
+        const granted = await requestNotificationPermission()
+        setPermission(granted)
+      }
+    },
+    [permission],
+  )
+
+  const triggerTestNotification = useCallback(async () => {
+    const ok = await sendTestNotification()
+    const status = await getNotificationPermissionStatus()
+    setPermission(status)
+    return ok
+  }, [])
 
   return {
     permission,
     scheduledCount,
+    dailyReminder,
     enableNotifications,
+    updateDailyReminder,
+    triggerTestNotification,
   }
 }
