@@ -1,6 +1,5 @@
 import { Capacitor } from '@capacitor/core'
 import { APP_VERSION_CODE, APP_VERSION_NAME } from '../config/appVersion'
-import { isSupabaseConfigured } from '../lib/supabase'
 
 export interface RemoteReleaseInfo {
   versionCode: number
@@ -18,10 +17,13 @@ export interface UpdateCheckResult {
   error?: string
 }
 
-export function getReleasesBaseUrl(): string | null {
-  const base = import.meta.env.VITE_SUPABASE_URL?.trim().replace(/\/+$/, '') ?? ''
-  if (!isSupabaseConfigured || !base) return null
-  return `${base}/storage/v1/object/public/releases`
+const DEFAULT_MANIFEST_URL =
+  'https://finanzasapp-psi.vercel.app/releases/version.json'
+
+export function getUpdateManifestUrl(): string {
+  const custom = import.meta.env.VITE_UPDATE_MANIFEST_URL?.trim()
+  if (custom) return custom
+  return DEFAULT_MANIFEST_URL
 }
 
 export function isNativeAndroid(): boolean {
@@ -29,8 +31,8 @@ export function isNativeAndroid(): boolean {
 }
 
 export async function checkForAppUpdate(): Promise<UpdateCheckResult> {
-  const releasesBase = getReleasesBaseUrl()
-  if (!releasesBase) {
+  const manifestUrl = getUpdateManifestUrl()
+  if (!manifestUrl) {
     return {
       status: 'not_configured',
       currentVersionCode: APP_VERSION_CODE,
@@ -39,7 +41,8 @@ export async function checkForAppUpdate(): Promise<UpdateCheckResult> {
   }
 
   try {
-    const response = await fetch(`${releasesBase}/version.json?t=${Date.now()}`, {
+    const separator = manifestUrl.includes('?') ? '&' : '?'
+    const response = await fetch(`${manifestUrl}${separator}t=${Date.now()}`, {
       cache: 'no-store',
     })
 
@@ -61,9 +64,9 @@ export async function checkForAppUpdate(): Promise<UpdateCheckResult> {
     const apkUrl =
       typeof data.apkUrl === 'string' && data.apkUrl.startsWith('http')
         ? data.apkUrl
-        : `${releasesBase}/finanzasapp-latest.apk`
+        : ''
 
-    if (!Number.isFinite(remoteCode) || remoteCode <= 0 || !remoteName) {
+    if (!Number.isFinite(remoteCode) || remoteCode <= 0 || !remoteName || !apkUrl) {
       throw new Error('Formato de version.json inválido.')
     }
 

@@ -700,7 +700,7 @@ export function SettingsView() {
         </div>
       </section>
 
-      {/* 4. ACTUALIZACIONES DE LA APP ANDROID (SUPABASE STORAGE) */}
+      {/* 4. ACTUALIZACIONES DE LA APP ANDROID (VERCEL + GITHUB RELEASES) */}
       <section
         className="rounded-2xl border p-5"
         style={{
@@ -734,7 +734,7 @@ export function SettingsView() {
           className="mb-4 text-xs"
           style={{ color: 'var(--color-text-tertiary)' }}
         >
-          Verifica si hay una nueva versión del `.apk` publicada en Supabase Storage para descargarla e instalarla directamente sin perder tus datos.
+          La APK comprueba automáticamente al abrir si hay una nueva versión publicada en Vercel + GitHub Releases para descargarla e instalarla sin perder tus datos.
         </p>
 
         <div className="flex flex-wrap items-center gap-2">

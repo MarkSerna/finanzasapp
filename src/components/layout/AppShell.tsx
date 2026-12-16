@@ -35,6 +35,7 @@ import {
   openApkUpdateUrl,
   type RemoteReleaseInfo,
 } from '../../services/appUpdater'
+import { confirmDialog } from '../../utils/alerts'
 import { AiAdvisorView } from '../advisor/AiAdvisorView'
 import { BudgetsView } from '../budgets/BudgetsView'
 import { CategoriesAndHouseholdView } from '../categories/CategoriesAndHouseholdView'
@@ -141,9 +142,25 @@ export function AppShell() {
   useEffect(() => {
     if (!isOnline || !isNativeAndroid()) return
     let cancelled = false
-    void checkForAppUpdate().then((res) => {
-      if (!cancelled && res.status === 'update_available' && res.remote) {
-        setAvailableUpdate(res.remote)
+    void checkForAppUpdate().then(async (res) => {
+      if (cancelled || res.status !== 'update_available' || !res.remote) return
+      const remote = res.remote
+      setAvailableUpdate(remote)
+
+      const promptedKey = 'finanzas_prompted_update_code'
+      const lastPrompted = Number(localStorage.getItem(promptedKey) || '0')
+      if (lastPrompted < remote.versionCode) {
+        localStorage.setItem(promptedKey, String(remote.versionCode))
+        const wantsUpdate = await confirmDialog({
+          title: `Nueva versión v${remote.versionName} disponible`,
+          text: `${remote.notes}\n\n¿Deseas descargar e instalar la actualización ahora? Tus datos se conservarán intactos.`,
+          confirmText: 'Descargar APK',
+          cancelText: 'Más tarde',
+          icon: 'info',
+        })
+        if (wantsUpdate) {
+          openApkUpdateUrl(remote.apkUrl)
+        }
       }
     })
     return () => {
