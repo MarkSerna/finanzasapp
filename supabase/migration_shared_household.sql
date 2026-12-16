@@ -407,6 +407,7 @@ language plpgsql
 security definer
 set search_path = public
 as $$
+#variable_conflict use_column
 declare
   v_clean_code text;
   v_invite record;
@@ -437,15 +438,15 @@ begin
 
   insert into public.household_users (household_id, user_id, role)
   values (v_invite.household_id, auth.uid(), 'member')
-  on conflict (household_id, user_id) do nothing;
+  on conflict on constraint household_users_pkey do nothing;
 
-  update public.household_invites
+  update public.household_invites hi
   set used_by = auth.uid(), used_at = now()
-  where id = v_invite.id;
+  where hi.id = v_invite.id;
 
-  update public.profiles
+  update public.profiles p
   set active_household_id = v_invite.household_id
-  where id = auth.uid();
+  where p.id = auth.uid();
 
   select h.name into v_name
   from public.households h
