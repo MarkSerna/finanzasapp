@@ -26,6 +26,20 @@ export async function confirmDialog(params: {
   return Boolean(result?.isConfirmed)
 }
 
+export async function alertDialog(params: {
+  title: string
+  text: string
+  confirmText?: string
+  icon?: 'warning' | 'error' | 'info' | 'success'
+}): Promise<void> {
+  await Oura.fire({
+    title: params.title,
+    text: params.text,
+    icon: params.icon ?? 'error',
+    confirmButtonText: params.confirmText ?? 'Entendido',
+  })
+}
+
 export function notifySuccess(title: string, text?: string): void {
   Oura.success(title, text)
 }

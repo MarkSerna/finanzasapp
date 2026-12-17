@@ -26,7 +26,8 @@ import type {
   RecurrenceType,
   ScheduledPayment,
 } from '../../types/database'
-import { confirmDialog, notifySuccess } from '../../utils/alerts'
+import { alertDialog, confirmDialog, notifySuccess } from '../../utils/alerts'
+import { validateSufficientBalance } from '../../utils/balanceGuard'
 import { formatCurrency } from '../../utils/currency'
 import {
   formatShortDate,
@@ -281,6 +282,26 @@ export function PrimaAndScheduledView() {
     const parsed = Number(primaAmount)
     if (!Number.isFinite(parsed) || parsed <= 0) return
 
+    if (primaModal === 'expense') {
+      const balanceCheck = validateSufficientBalance({
+        transactions,
+        fundType: 'prima',
+        transactionDate: getTodayIso(),
+        primaPeriod,
+        amount: parsed,
+        currency,
+        actionLabel: 'gasto con prima',
+      })
+      if (!balanceCheck.allowed) {
+        await alertDialog({
+          title: balanceCheck.title,
+          text: balanceCheck.message,
+          icon: 'error',
+        })
+        return
+      }
+    }
+
     const primaCat = categories.find(
       (c) => c.type === primaModal && c.name.toLowerCase().includes('prima'),
     )
@@ -341,6 +362,24 @@ export function PrimaAndScheduledView() {
     if (!user || !householdId || !payingItem) return
     const parsed = Number(payingAmount)
     if (!Number.isFinite(parsed) || parsed <= 0) return
+
+    const balanceCheck = validateSufficientBalance({
+      transactions,
+      fundType: payingItem.fund_type,
+      transactionDate: getTodayIso(),
+      primaPeriod: payingItem.fund_type === 'prima' ? primaPeriod : null,
+      amount: parsed,
+      currency,
+      actionLabel: `pago de "${payingItem.title}"`,
+    })
+    if (!balanceCheck.allowed) {
+      await alertDialog({
+        title: balanceCheck.title,
+        text: balanceCheck.message,
+        icon: 'error',
+      })
+      return
+    }
 
     await markScheduledPaymentAsPaid(
       { householdId, userId: user.id },

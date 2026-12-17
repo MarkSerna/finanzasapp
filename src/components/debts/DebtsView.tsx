@@ -27,7 +27,11 @@ import type {
   FundType,
   RateType,
 } from '../../types/database'
-import { confirmDialog, notifySuccess } from '../../utils/alerts'
+import { alertDialog, confirmDialog, notifySuccess } from '../../utils/alerts'
+import {
+  getAvailableFundBalance,
+  validateSufficientBalance,
+} from '../../utils/balanceGuard'
 import { formatCurrency } from '../../utils/currency'
 import { getCurrentPrimaPeriod, getTodayIso } from '../../utils/dates'
 import { getDebtCycleStatus, type DebtCycleStatus } from '../../utils/debtCycle'
@@ -269,6 +273,27 @@ export function DebtsView() {
     const amount = Number(payAmount)
     if (!Number.isFinite(amount) || amount <= 0) return
 
+    const effectiveDate = payDate || getTodayIso()
+    const primaPeriod = payFund === 'prima' ? getCurrentPrimaPeriod() : null
+    const balanceCheck = validateSufficientBalance({
+      transactions,
+      fundType: payFund,
+      transactionDate: effectiveDate,
+      primaPeriod,
+      amount,
+      currency,
+      actionLabel: payType === 'capital' ? 'abono a capital' : 'abono a la cuota',
+    })
+
+    if (!balanceCheck.allowed) {
+      await alertDialog({
+        title: balanceCheck.title,
+        text: balanceCheck.message,
+        icon: 'error',
+      })
+      return
+    }
+
     const debtCategory = categories.find(
       (c) => c.type === 'expense' && c.name.toLowerCase().includes('deuda'),
     )
@@ -285,10 +310,10 @@ export function DebtsView() {
         debt_payment_type: payType,
         type: 'debt_payment',
         fund_type: payFund,
-        prima_period: payFund === 'prima' ? getCurrentPrimaPeriod() : null,
+        prima_period: primaPeriod,
         amount,
         description: `${labelPrefix} — ${payDebt.name}`,
-        transaction_date: payDate || getTodayIso(),
+        transaction_date: effectiveDate,
       },
     )
     notifySuccess(
@@ -882,6 +907,13 @@ export function DebtsView() {
             ? Math.max(0, payCycle.remainingInstallment - parsedAmt)
             : payCycle.remainingInstallment
           : 0
+        const fundBalance = getAvailableFundBalance({
+          transactions,
+          fundType: payFund,
+          transactionDate: payDate || getTodayIso(),
+          primaPeriod: payFund === 'prima' ? getCurrentPrimaPeriod() : null,
+        })
+        const exceedsBalance = parsedAmt > fundBalance.available + 0.0001
 
         return (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-xs">
@@ -1008,39 +1040,60 @@ export function DebtsView() {
                   <div
                     className="rounded-xl border px-3 py-2 text-[11px]"
                     style={{
-                      borderColor: 'var(--color-border-primary)',
-                      backgroundColor: 'var(--color-bg-secondary)',
-                      color: 'var(--color-text-secondary)',
+                      borderColor: exceedsBalance
+                        ? 'var(--color-rose-light)'
+                        : 'var(--color-border-primary)',
+                      backgroundColor: exceedsBalance
+                        ? 'var(--color-rose-bg)'
+                        : 'var(--color-bg-secondary)',
+                      color: exceedsBalance
+                        ? 'var(--color-rose-text)'
+                        : 'var(--color-text-secondary)',
                     }}
                   >
-                    <p>
-                      Nuevo saldo total:{' '}
-                      <strong style={{ color: 'var(--color-text-primary)' }}>
-                        {formatCurrency(projectedRemainingBalance, currency)}
-                      </strong>
-                    </p>
-                    {payCycle && payCycle.minimumPayment > 0 && (
-                      <p className="mt-0.5">
-                        {payType === 'installment' ? (
-                          projectedRemainingInstallment <= 0 ? (
-                            <span style={{ color: 'var(--color-emerald)' }}>
-                              ✓ Con este abono cubres la cuota del mes por completo.
-                            </span>
-                          ) : (
-                            <>
-                              Al día {payDebt.due_day} solo te faltará pagar:{' '}
-                              <strong style={{ color: 'var(--color-amber)' }}>
-                                {formatCurrency(projectedRemainingInstallment, currency)}
-                              </strong>
-                            </>
-                          )
-                        ) : (
-                          <>
-                            La cuota mínima del día {payDebt.due_day} se mantiene en{' '}
-                            <strong>{formatCurrency(payCycle.remainingInstallment, currency)}</strong>.
-                          </>
-                        )}
+                    {exceedsBalance ? (
+                      <p className="font-semibold">
+                        Saldo insuficiente en {fundBalance.fundLabel}: solo tienes{' '}
+                        {formatCurrency(Math.max(0, fundBalance.available), currency)} disponibles.
                       </p>
+                    ) : (
+                      <>
+                        <p>
+                          Disponible en {fundBalance.fundLabel}:{' '}
+                          <strong style={{ color: 'var(--color-emerald)' }}>
+                            {formatCurrency(fundBalance.available, currency)}
+                          </strong>
+                        </p>
+                        <p className="mt-0.5">
+                          Nuevo saldo total:{' '}
+                          <strong style={{ color: 'var(--color-text-primary)' }}>
+                            {formatCurrency(projectedRemainingBalance, currency)}
+                          </strong>
+                        </p>
+                        {payCycle && payCycle.minimumPayment > 0 && (
+                          <p className="mt-0.5">
+                            {payType === 'installment' ? (
+                              projectedRemainingInstallment <= 0 ? (
+                                <span style={{ color: 'var(--color-emerald)' }}>
+                                  ✓ Con este abono cubres la cuota del mes por completo.
+                                </span>
+                              ) : (
+                                <>
+                                  Al día {payDebt.due_day} solo te faltará pagar:{' '}
+                                  <strong style={{ color: 'var(--color-amber)' }}>
+                                    {formatCurrency(projectedRemainingInstallment, currency)}
+                                  </strong>
+                                </>
+                              )
+                            ) : (
+                              <>
+                                La cuota mínima del día {payDebt.due_day} se mantiene en{' '}
+                                <strong>{formatCurrency(payCycle.remainingInstallment, currency)}</strong>.
+                              </>
+                            )}
+                          </p>
+                        )}
+                      </>
                     )}
                   </div>
                 )}

@@ -29,7 +29,8 @@ import type {
   Transaction,
   TransactionType,
 } from '../../types/database'
-import { confirmDialog, notifySuccess } from '../../utils/alerts'
+import { alertDialog, confirmDialog, notifySuccess } from '../../utils/alerts'
+import { validateSufficientBalance } from '../../utils/balanceGuard'
 import { formatCurrency } from '../../utils/currency'
 import {
   formatShortDate,
@@ -299,6 +300,32 @@ export function TransactionsView() {
       return
     }
 
+    if (form.type !== 'income') {
+      const balanceCheck = validateSufficientBalance({
+        transactions,
+        fundType: form.fund_type,
+        transactionDate: form.transaction_date || getTodayIso(),
+        primaPeriod: form.fund_type === 'prima' ? form.prima_period : null,
+        excludeTransactionId: form.id,
+        amount: parsedAmount,
+        currency,
+        actionLabel:
+          form.type === 'debt_payment'
+            ? form.debt_payment_type === 'capital'
+              ? 'abono a capital'
+              : 'abono a la cuota'
+            : 'gasto',
+      })
+      if (!balanceCheck.allowed) {
+        await alertDialog({
+          title: balanceCheck.title,
+          text: balanceCheck.message,
+          icon: 'error',
+        })
+        return
+      }
+    }
+
     setSaving(true)
     try {
       await saveTransaction(
@@ -336,6 +363,23 @@ export function TransactionsView() {
     if (!user || !householdId) return
     const parsedAmount = Number(antAmount)
     if (!Number.isFinite(parsedAmount) || parsedAmount <= 0) return
+
+    const balanceCheck = validateSufficientBalance({
+      transactions,
+      fundType: 'salary',
+      transactionDate: getTodayIso(),
+      amount: parsedAmount,
+      currency,
+      actionLabel: 'gasto hormiga',
+    })
+    if (!balanceCheck.allowed) {
+      await alertDialog({
+        title: balanceCheck.title,
+        text: balanceCheck.message,
+        icon: 'error',
+      })
+      return
+    }
 
     const antCategory = categories.find(
       (c) =>
