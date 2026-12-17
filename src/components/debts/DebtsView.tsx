@@ -22,6 +22,7 @@ import {
 import type {
   CurrencyCode,
   Debt,
+  DebtPaymentType,
   DebtStatus,
   FundType,
   RateType,
@@ -29,6 +30,7 @@ import type {
 import { confirmDialog, notifySuccess } from '../../utils/alerts'
 import { formatCurrency } from '../../utils/currency'
 import { getCurrentPrimaPeriod, getTodayIso } from '../../utils/dates'
+import { getDebtCycleStatus, type DebtCycleStatus } from '../../utils/debtCycle'
 
 interface DebtFormState {
   id?: string
@@ -40,6 +42,7 @@ interface DebtFormState {
   rate_type: RateType
   minimum_payment: string
   due_day: string
+  allows_partial_installment: boolean
   term_months: string
   start_date: string
   status: DebtStatus
@@ -56,6 +59,7 @@ function emptyDebtForm(): DebtFormState {
     rate_type: 'EA',
     minimum_payment: '',
     due_day: '15',
+    allows_partial_installment: true,
     term_months: '',
     start_date: '',
     status: 'active',
@@ -101,10 +105,28 @@ export function DebtsView() {
       [],
     ) ?? []
 
+  const transactions =
+    useLiveQuery(
+      () =>
+        householdId
+          ? db.transactions.where('household_id').equals(householdId).toArray()
+          : [],
+      [householdId],
+      [],
+    ) ?? []
+
   const memberMap = useMemo(
     () => new Map(members.map((m) => [m.id, m])),
     [members],
   )
+
+  const cycleStatusMap = useMemo(() => {
+    const map = new Map<string, DebtCycleStatus>()
+    for (const d of debts) {
+      map.set(d.id, getDebtCycleStatus(d, transactions))
+    }
+    return map
+  }, [debts, transactions])
 
   const [modalOpen, setModalOpen] = useState(false)
   const [form, setForm] = useState<DebtFormState>(emptyDebtForm)
@@ -112,6 +134,7 @@ export function DebtsView() {
 
   // Modal de abono rápido
   const [payDebt, setPayDebt] = useState<Debt | null>(null)
+  const [payType, setPayType] = useState<DebtPaymentType>('installment')
   const [payAmount, setPayAmount] = useState('')
   const [payFund, setPayFund] = useState<FundType>('salary')
   const [payDate, setPayDate] = useState(getTodayIso())
@@ -121,11 +144,21 @@ export function DebtsView() {
     const totalRemaining = debts.reduce((acc, d) => acc + d.remaining_balance, 0)
     const totalPaid = Math.max(0, totalInitial - totalRemaining)
     const progress = totalInitial > 0 ? (totalPaid / totalInitial) * 100 : 0
-    const monthlyMinimum = debts
-      .filter((d) => d.status === 'active')
-      .reduce((acc, d) => acc + d.minimum_payment, 0)
-    return { totalInitial, totalRemaining, totalPaid, progress, monthlyMinimum }
-  }, [debts])
+    const activeDebts = debts.filter((d) => d.status === 'active')
+    const monthlyMinimum = activeDebts.reduce((acc, d) => acc + d.minimum_payment, 0)
+    const pendingCycleMinimum = activeDebts.reduce(
+      (acc, d) => acc + (cycleStatusMap.get(d.id)?.remainingInstallment ?? d.minimum_payment),
+      0,
+    )
+    return {
+      totalInitial,
+      totalRemaining,
+      totalPaid,
+      progress,
+      monthlyMinimum,
+      pendingCycleMinimum,
+    }
+  }, [debts, cycleStatusMap])
 
   const openCreate = () => {
     setForm(emptyDebtForm())
@@ -144,6 +177,7 @@ export function DebtsView() {
       rate_type: debt.rate_type,
       minimum_payment: String(debt.minimum_payment),
       due_day: String(debt.due_day),
+      allows_partial_installment: debt.allows_partial_installment !== false,
       term_months: debt.term_months ? String(debt.term_months) : '',
       start_date: debt.start_date ?? '',
       status: debt.status,
@@ -191,6 +225,7 @@ export function DebtsView() {
         rate_type: form.rate_type,
         minimum_payment: Math.max(0, minPay),
         due_day: dueDay,
+        allows_partial_installment: form.allows_partial_installment,
         term_months: termMonths && termMonths > 0 ? termMonths : null,
         start_date: form.start_date || null,
         status: form.status,
@@ -202,16 +237,30 @@ export function DebtsView() {
   }
 
   const openQuickPayment = (debt: Debt) => {
-    setPayDebt(debt)
-    setPayAmount(
-      String(
-        debt.minimum_payment > 0
+    const cycle = cycleStatusMap.get(debt.id)
+    const defaultType: DebtPaymentType =
+      cycle && cycle.isInstallmentCovered ? 'capital' : 'installment'
+    const suggestedAmount =
+      defaultType === 'installment' && cycle && cycle.remainingInstallment > 0
+        ? cycle.remainingInstallment
+        : debt.minimum_payment > 0
           ? Math.min(debt.minimum_payment, debt.remaining_balance)
-          : debt.remaining_balance,
-      ),
-    )
+          : debt.remaining_balance
+
+    setPayDebt(debt)
+    setPayType(defaultType)
+    setPayAmount(String(suggestedAmount))
     setPayFund('salary')
     setPayDate(getTodayIso())
+  }
+
+  const handlePayTypeChange = (nextType: DebtPaymentType) => {
+    setPayType(nextType)
+    if (!payDebt) return
+    const cycle = cycleStatusMap.get(payDebt.id)
+    if (nextType === 'installment' && cycle && cycle.remainingInstallment > 0) {
+      setPayAmount(String(cycle.remainingInstallment))
+    }
   }
 
   const handleQuickPayment = async (e: FormEvent) => {
@@ -224,19 +273,27 @@ export function DebtsView() {
       (c) => c.type === 'expense' && c.name.toLowerCase().includes('deuda'),
     )
 
+    const labelPrefix =
+      payType === 'capital' ? 'Abono a capital' : 'Abono a cuota'
+
     await saveTransaction(
       { householdId, userId: user.id },
       {
         member_id: payDebt.member_id,
         category_id: debtCategory?.id ?? null,
         debt_id: payDebt.id,
+        debt_payment_type: payType,
         type: 'debt_payment',
         fund_type: payFund,
         prima_period: payFund === 'prima' ? getCurrentPrimaPeriod() : null,
         amount,
-        description: `Abono a ${payDebt.name}`,
+        description: `${labelPrefix} — ${payDebt.name}`,
         transaction_date: payDate || getTodayIso(),
       },
+    )
+    notifySuccess(
+      payType === 'capital' ? 'Abono a capital registrado' : 'Abono a cuota registrado',
+      `${payDebt.name}: ${formatCurrency(amount, currency)}`,
     )
     setPayDebt(null)
   }
@@ -295,12 +352,12 @@ export function DebtsView() {
           </p>
         </div>
         <div className="rounded-xl border p-3.5" style={{ borderColor: 'var(--color-border-primary)', backgroundColor: 'var(--color-bg-card)' }}>
-          <p className="text-[11px]" style={{ color: 'var(--color-text-tertiary)' }}>Cuotas mínimas / mes</p>
+          <p className="text-[11px]" style={{ color: 'var(--color-text-tertiary)' }}>Pendiente cuotas del mes</p>
           <p className="mt-1 text-lg font-bold" style={{ color: 'var(--color-amber)' }}>
-            {formatCurrency(summary.monthlyMinimum, currency)}
+            {formatCurrency(summary.pendingCycleMinimum, currency)}
           </p>
           <p className="text-[10px]" style={{ color: 'var(--color-text-muted)' }}>
-            Avance global: {summary.progress.toFixed(1)}%
+            Base: {formatCurrency(summary.monthlyMinimum, currency)} · Avance {summary.progress.toFixed(1)}%
           </p>
         </div>
       </div>
@@ -325,6 +382,7 @@ export function DebtsView() {
                 ? Math.min(100, (paid / debt.total_amount) * 100)
                 : 0
             const member = debt.member_id ? memberMap.get(debt.member_id) : undefined
+            const cycle = cycleStatusMap.get(debt.id)
 
             return (
               <div
@@ -393,8 +451,8 @@ export function DebtsView() {
                   {/* Progreso de amortización */}
                   <div className="mt-4">
                     <div className="mb-1.5 flex items-baseline justify-between">
-                      <span className="text-xs text-slate-400">Saldo restante</span>
-                      <span className="text-base font-bold text-white tabular-nums">
+                      <span className="text-xs" style={{ color: 'var(--color-text-tertiary)' }}>Saldo restante</span>
+                      <span className="text-base font-bold tabular-nums" style={{ color: 'var(--color-text-primary)' }}>
                         {formatCurrency(debt.remaining_balance, currency)}
                       </span>
                     </div>
@@ -411,6 +469,85 @@ export function DebtsView() {
                       <span>Total: {formatCurrency(debt.total_amount, currency)}</span>
                     </div>
                   </div>
+
+                  {/* Estado de la cuota del ciclo vigente */}
+                  {debt.status === 'active' && debt.minimum_payment > 0 && cycle && (
+                    <div
+                      className="mt-3 rounded-xl border p-2.5 text-[11px]"
+                      style={{
+                        borderColor: cycle.isInstallmentCovered
+                          ? 'var(--color-emerald-light)'
+                          : cycle.paidTowardInstallment > 0
+                            ? 'var(--color-cyan-light)'
+                            : 'var(--color-border-primary)',
+                        backgroundColor: cycle.isInstallmentCovered
+                          ? 'var(--color-emerald-bg)'
+                          : cycle.paidTowardInstallment > 0
+                            ? 'var(--color-cyan-bg)'
+                            : 'var(--color-bg-secondary)',
+                      }}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span
+                          className="font-semibold"
+                          style={{
+                            color: cycle.isInstallmentCovered
+                              ? 'var(--color-emerald-text)'
+                              : cycle.paidTowardInstallment > 0
+                                ? 'var(--color-cyan-text)'
+                                : 'var(--color-text-secondary)',
+                          }}
+                        >
+                          {cycle.isInstallmentCovered
+                            ? '✓ Cuota del mes cubierta'
+                            : cycle.paidTowardInstallment > 0
+                              ? `Falta cuota (día ${debt.due_day})`
+                              : `Cuota del mes (día ${debt.due_day})`}
+                        </span>
+                        <span
+                          className="font-bold tabular-nums"
+                          style={{
+                            color: cycle.isInstallmentCovered
+                              ? 'var(--color-emerald-text)'
+                              : 'var(--color-text-primary)',
+                          }}
+                        >
+                          {formatCurrency(cycle.remainingInstallment, currency)}
+                        </span>
+                      </div>
+
+                      {!cycle.isInstallmentCovered && cycle.paidTowardInstallment > 0 && (
+                        <>
+                          <div
+                            className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full"
+                            style={{ backgroundColor: 'var(--color-bg-tertiary)' }}
+                          >
+                            <div
+                              className="h-full rounded-full bg-cyan-500 transition-all"
+                              style={{ width: `${cycle.installmentProgressPct}%` }}
+                            />
+                          </div>
+                          <p
+                            className="mt-1 text-[10px]"
+                            style={{ color: 'var(--color-text-secondary)' }}
+                          >
+                            Abonado a cuota: {formatCurrency(cycle.paidTowardInstallment, currency)} de{' '}
+                            {formatCurrency(cycle.minimumPayment, currency)}
+                          </p>
+                        </>
+                      )}
+
+                      {cycle.paidTowardCapital > 0 && (
+                        <p
+                          className="mt-1 text-[10px]"
+                          style={{ color: 'var(--color-text-tertiary)' }}
+                        >
+                          Abono extra a capital este ciclo:{' '}
+                          <strong>{formatCurrency(cycle.paidTowardCapital, currency)}</strong>
+                        </p>
+                      )}
+                    </div>
+                  )}
 
                   {/* Detalles */}
                   <div className="mt-3.5 grid grid-cols-3 gap-2 rounded-xl p-2.5 text-[11px]" style={{ backgroundColor: 'var(--color-bg-secondary)' }}> 
@@ -666,6 +803,34 @@ export function DebtsView() {
                 </div>
               </div>
 
+              <label
+                className="flex cursor-pointer items-start gap-2.5 rounded-xl border p-3"
+                style={{
+                  borderColor: 'var(--color-border-primary)',
+                  backgroundColor: 'var(--color-bg-secondary)',
+                }}
+              >
+                <input
+                  type="checkbox"
+                  checked={form.allows_partial_installment}
+                  onChange={(e) =>
+                    setForm((prev) => ({
+                      ...prev,
+                      allows_partial_installment: e.target.checked,
+                    }))
+                  }
+                  className="mt-0.5 h-4 w-4 rounded accent-emerald-500"
+                />
+                <div>
+                  <p className="text-xs font-semibold" style={{ color: 'var(--color-text-primary)' }}>
+                    Permite abonos parciales a la cuota del mes
+                  </p>
+                  <p className="mt-0.5 text-[11px]" style={{ color: 'var(--color-text-tertiary)' }}>
+                    Ej. Tarjeta Éxito o tarjetas de crédito: si haces un abono a la cuota antes del vencimiento, la cuota mínima pendiente de ese mes se reduce automáticamente.
+                  </p>
+                </div>
+              </label>
+
               <div>
                 <label className="mb-1 block text-xs" style={{ color: 'var(--color-text-tertiary)' }}>
                   Observaciones
@@ -708,89 +873,227 @@ export function DebtsView() {
       )}
 
       {/* Modal Abono Rápido */}
-      {payDebt && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-xs">
-          <div className="w-full max-w-md rounded-2xl border p-5 shadow-2xl" style={{ borderColor: 'var(--color-border-primary)', backgroundColor: 'var(--color-bg-modal)' }}>
-            <div className="mb-3 flex items-center justify-between">
-              <h3 className="text-base font-bold" style={{ color: 'var(--color-text-primary)' }}> 
-                Abonar a {payDebt.name}
-              </h3>
-              <button
-                type="button"
-                onClick={() => setPayDebt(null)}
-                className="rounded-lg p-1 hover:bg-slate-800" style={{ color: 'var(--color-text-tertiary)' }}
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-            <p className="mb-4 text-xs text-slate-400">
-              Saldo actual:{' '}
-              <span className="font-semibold text-white">
-                {formatCurrency(payDebt.remaining_balance, currency)}
-              </span>
-            </p>
-            <form onSubmit={handleQuickPayment} className="space-y-3">
-              <div>
-                <label className="mb-1 block text-xs" style={{ color: 'var(--color-text-tertiary)' }}>
-                  Monto del abono ({currency})
-                </label>
-                <input
-                  type="number"
-                  min="1"
-                  step="any"
-                  required
-                  value={payAmount}
-                  onChange={(e) => setPayAmount(e.target.value)}
-                  className="w-full rounded-xl border px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none input"
-                />
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="mb-1 block text-xs" style={{ color: 'var(--color-text-tertiary)' }}>
-                    Fondo origen
-                  </label>
-                  <select
-                    value={payFund}
-                    onChange={(e) => setPayFund(e.target.value as FundType)}
-                    className="w-full rounded-xl border px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none input"
-                  >
-                    <option value="salary">Salario</option>
-                    <option value="prima">Prima</option>
-                    <option value="extra">Extra</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="mb-1 block text-xs" style={{ color: 'var(--color-text-tertiary)' }}>
-                    Fecha
-                  </label>
-                  <input
-                    type="date"
-                    required
-                    value={payDate}
-                    onChange={(e) => setPayDate(e.target.value)}
-                    className="w-full rounded-xl border px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none input"
-                  />
-                </div>
-              </div>
-              <div className="flex justify-end gap-2 pt-2">
+      {payDebt && (() => {
+        const payCycle = cycleStatusMap.get(payDebt.id)
+        const parsedAmt = Math.max(0, Number(payAmount) || 0)
+        const projectedRemainingBalance = Math.max(0, payDebt.remaining_balance - parsedAmt)
+        const projectedRemainingInstallment = payCycle
+          ? payType === 'installment' && payCycle.allowsPartialInstallment
+            ? Math.max(0, payCycle.remainingInstallment - parsedAmt)
+            : payCycle.remainingInstallment
+          : 0
+
+        return (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-xs">
+            <div className="w-full max-w-md rounded-2xl border p-5 shadow-2xl" style={{ borderColor: 'var(--color-border-primary)', backgroundColor: 'var(--color-bg-modal)' }}>
+              <div className="mb-3 flex items-center justify-between">
+                <h3 className="text-base font-bold" style={{ color: 'var(--color-text-primary)' }}>
+                  Abonar a {payDebt.name}
+                </h3>
                 <button
                   type="button"
                   onClick={() => setPayDebt(null)}
-                  className="rounded-xl border px-4 py-2 text-xs" style={{ borderColor: 'var(--color-border-secondary)', color: 'var(--color-text-tertiary)' }}
+                  className="rounded-lg p-1 hover:opacity-80"
+                  style={{ color: 'var(--color-text-tertiary)' }}
                 >
-                  Cancelar
-                </button>
-                <button
-                  type="submit"
-                  className="rounded-xl bg-emerald-500 px-4 py-2 text-xs font-semibold text-slate-950 hover:bg-emerald-400"
-                >
-                  Confirmar abono
+                  <X className="h-5 w-5" />
                 </button>
               </div>
-            </form>
+
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-xs" style={{ color: 'var(--color-text-tertiary)' }}>
+                <span>
+                  Saldo total:{' '}
+                  <strong style={{ color: 'var(--color-text-primary)' }}>
+                    {formatCurrency(payDebt.remaining_balance, currency)}
+                  </strong>
+                </span>
+                {payCycle && payCycle.minimumPayment > 0 && (
+                  <span>
+                    Falta cuota (día {payDebt.due_day}):{' '}
+                    <strong style={{ color: payCycle.isInstallmentCovered ? 'var(--color-emerald)' : 'var(--color-amber)' }}>
+                      {formatCurrency(payCycle.remainingInstallment, currency)}
+                    </strong>
+                  </span>
+                )}
+              </div>
+
+              <form onSubmit={handleQuickPayment} className="space-y-3">
+                {/* Selector tipo de abono: Cuota vs Capital */}
+                <div>
+                  <label className="mb-1.5 block text-xs font-medium" style={{ color: 'var(--color-text-tertiary)' }}>
+                    Tipo de abono
+                  </label>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => handlePayTypeChange('installment')}
+                      className="rounded-xl border p-2.5 text-left transition-colors"
+                      style={{
+                        borderColor:
+                          payType === 'installment'
+                            ? 'var(--color-emerald)'
+                            : 'var(--color-border-primary)',
+                        backgroundColor:
+                          payType === 'installment'
+                            ? 'var(--color-emerald-bg)'
+                            : 'var(--color-bg-tertiary)',
+                      }}
+                    >
+                      <p
+                        className="text-xs font-bold"
+                        style={{
+                          color:
+                            payType === 'installment'
+                              ? 'var(--color-emerald-text)'
+                              : 'var(--color-text-primary)',
+                        }}
+                      >
+                        Abono a la cuota
+                      </p>
+                      <p className="mt-0.5 text-[10px]" style={{ color: 'var(--color-text-tertiary)' }}>
+                        Baja lo que debes pagar este mes (día {payDebt.due_day})
+                      </p>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => handlePayTypeChange('capital')}
+                      className="rounded-xl border p-2.5 text-left transition-colors"
+                      style={{
+                        borderColor:
+                          payType === 'capital'
+                            ? 'var(--color-cyan)'
+                            : 'var(--color-border-primary)',
+                        backgroundColor:
+                          payType === 'capital'
+                            ? 'var(--color-cyan-bg)'
+                            : 'var(--color-bg-tertiary)',
+                      }}
+                    >
+                      <p
+                        className="text-xs font-bold"
+                        style={{
+                          color:
+                            payType === 'capital'
+                              ? 'var(--color-cyan-text)'
+                              : 'var(--color-text-primary)',
+                        }}
+                      >
+                        Abono a capital
+                      </p>
+                      <p className="mt-0.5 text-[10px]" style={{ color: 'var(--color-text-tertiary)' }}>
+                        Reduce saldo total sin descontar la cuota del mes
+                      </p>
+                    </button>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-xs" style={{ color: 'var(--color-text-tertiary)' }}>
+                    Monto del abono ({currency})
+                  </label>
+                  <input
+                    type="number"
+                    min="1"
+                    step="any"
+                    required
+                    value={payAmount}
+                    onChange={(e) => setPayAmount(e.target.value)}
+                    className="w-full rounded-xl border px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none input"
+                  />
+                </div>
+
+                {/* Vista previa del impacto del abono */}
+                {parsedAmt > 0 && (
+                  <div
+                    className="rounded-xl border px-3 py-2 text-[11px]"
+                    style={{
+                      borderColor: 'var(--color-border-primary)',
+                      backgroundColor: 'var(--color-bg-secondary)',
+                      color: 'var(--color-text-secondary)',
+                    }}
+                  >
+                    <p>
+                      Nuevo saldo total:{' '}
+                      <strong style={{ color: 'var(--color-text-primary)' }}>
+                        {formatCurrency(projectedRemainingBalance, currency)}
+                      </strong>
+                    </p>
+                    {payCycle && payCycle.minimumPayment > 0 && (
+                      <p className="mt-0.5">
+                        {payType === 'installment' ? (
+                          projectedRemainingInstallment <= 0 ? (
+                            <span style={{ color: 'var(--color-emerald)' }}>
+                              ✓ Con este abono cubres la cuota del mes por completo.
+                            </span>
+                          ) : (
+                            <>
+                              Al día {payDebt.due_day} solo te faltará pagar:{' '}
+                              <strong style={{ color: 'var(--color-amber)' }}>
+                                {formatCurrency(projectedRemainingInstallment, currency)}
+                              </strong>
+                            </>
+                          )
+                        ) : (
+                          <>
+                            La cuota mínima del día {payDebt.due_day} se mantiene en{' '}
+                            <strong>{formatCurrency(payCycle.remainingInstallment, currency)}</strong>.
+                          </>
+                        )}
+                      </p>
+                    )}
+                  </div>
+                )}
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="mb-1 block text-xs" style={{ color: 'var(--color-text-tertiary)' }}>
+                      Fondo origen
+                    </label>
+                    <select
+                      value={payFund}
+                      onChange={(e) => setPayFund(e.target.value as FundType)}
+                      className="w-full rounded-xl border px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none input"
+                    >
+                      <option value="salary">Salario</option>
+                      <option value="prima">Prima</option>
+                      <option value="extra">Extra</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs" style={{ color: 'var(--color-text-tertiary)' }}>
+                      Fecha
+                    </label>
+                    <input
+                      type="date"
+                      required
+                      value={payDate}
+                      onChange={(e) => setPayDate(e.target.value)}
+                      className="w-full rounded-xl border px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none input"
+                    />
+                  </div>
+                </div>
+                <div className="flex justify-end gap-2 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setPayDebt(null)}
+                    className="rounded-xl border px-4 py-2 text-xs"
+                    style={{ borderColor: 'var(--color-border-secondary)', color: 'var(--color-text-tertiary)' }}
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="submit"
+                    className="rounded-xl bg-emerald-500 px-4 py-2 text-xs font-semibold text-slate-950 hover:bg-emerald-400"
+                  >
+                    Confirmar abono
+                  </button>
+                </div>
+              </form>
+            </div>
           </div>
-        </div>
-      )}
+        )
+      })()}
     </div>
   )
 }

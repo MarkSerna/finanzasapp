@@ -4,6 +4,7 @@ export type TransactionType = 'income' | 'expense' | 'debt_payment'
 export type FundType = 'salary' | 'prima' | 'extra'
 export type RateType = 'EA' | 'MV'
 export type DebtStatus = 'active' | 'paid' | 'paused'
+export type DebtPaymentType = 'installment' | 'capital'
 export type RecurrenceType = 'once' | 'weekly' | 'biweekly' | 'monthly' | 'yearly'
 export type ScheduledPaymentStatus = 'pending' | 'paid' | 'overdue' | 'cancelled'
 export type HouseholdRole = 'owner' | 'member'
@@ -76,6 +77,7 @@ export interface Debt {
   rate_type: RateType
   minimum_payment: number
   due_day: number
+  allows_partial_installment?: boolean
   term_months: number | null
   start_date: string | null
   status: DebtStatus
@@ -91,6 +93,7 @@ export interface Transaction {
   member_id: string | null
   category_id: string | null
   debt_id: string | null
+  debt_payment_type?: DebtPaymentType | null
   type: TransactionType
   fund_type: FundType
   prima_period: string | null

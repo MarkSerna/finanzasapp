@@ -48,6 +48,16 @@ export function usePaymentReminders() {
       [],
     ) ?? []
 
+  const transactions =
+    useLiveQuery(
+      () =>
+        householdId
+          ? db.transactions.where('household_id').equals(householdId).toArray()
+          : [],
+      [householdId],
+      [],
+    ) ?? []
+
   useEffect(() => {
     void getNotificationPermissionStatus().then(setPermission)
   }, [])
@@ -57,12 +67,13 @@ export function usePaymentReminders() {
     void syncPaymentReminders({
       scheduledPayments,
       debts,
+      transactions,
       currency,
       dailyReminder,
     }).then((res) => {
       setScheduledCount(res.scheduledCount)
     })
-  }, [user, permission, scheduledPayments, debts, currency, dailyReminder])
+  }, [user, permission, scheduledPayments, debts, transactions, currency, dailyReminder])
 
   const enableNotifications = useCallback(async () => {
     const nextPermission = await requestNotificationPermission()
@@ -71,13 +82,14 @@ export function usePaymentReminders() {
       const res = await syncPaymentReminders({
         scheduledPayments,
         debts,
+        transactions,
         currency,
         dailyReminder,
       })
       setScheduledCount(res.scheduledCount)
     }
     return nextPermission
-  }, [user, scheduledPayments, debts, currency, dailyReminder])
+  }, [user, scheduledPayments, debts, transactions, currency, dailyReminder])
 
   const updateDailyReminder = useCallback(
     async (next: DailyReminderConfig) => {

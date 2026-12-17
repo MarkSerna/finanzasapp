@@ -24,6 +24,7 @@ import {
 } from '../../services/financeService'
 import type {
   CurrencyCode,
+  DebtPaymentType,
   FundType,
   Transaction,
   TransactionType,
@@ -86,6 +87,7 @@ interface TxFormState {
   member_id: string
   category_id: string
   debt_id: string
+  debt_payment_type: DebtPaymentType
   is_ant_expense: boolean
   amount: string
   description: string
@@ -100,6 +102,7 @@ function createInitialForm(): TxFormState {
     member_id: '',
     category_id: '',
     debt_id: '',
+    debt_payment_type: 'installment',
     is_ant_expense: false,
     amount: '',
     description: '',
@@ -271,6 +274,7 @@ export function TransactionsView() {
       member_id: tx.member_id ?? '',
       category_id: tx.category_id ?? '',
       debt_id: tx.debt_id ?? '',
+      debt_payment_type: tx.debt_payment_type ?? 'installment',
       is_ant_expense: tx.is_ant_expense,
       amount: String(tx.amount),
       description: tx.description,
@@ -307,6 +311,8 @@ export function TransactionsView() {
           member_id: form.member_id || null,
           category_id: form.category_id || null,
           debt_id: form.type === 'debt_payment' ? form.debt_id || null : null,
+          debt_payment_type:
+            form.type === 'debt_payment' ? form.debt_payment_type : null,
           is_ant_expense: form.type === 'expense' ? form.is_ant_expense : false,
           amount: parsedAmount,
           description:
@@ -632,7 +638,8 @@ export function TransactionsView() {
                       )}
                       {debt && (
                         <span className="rounded-md px-1.5 py-0.5 text-[10px] font-medium" style={{ backgroundColor: 'var(--color-indigo-bg)', color: 'var(--color-indigo-text)' }}>
-                          Deuda: {debt.name}
+                          Deuda: {debt.name} ·{' '}
+                          {tx.debt_payment_type === 'capital' ? 'Capital' : 'Cuota'}
                         </span>
                       )}
                     </div>
@@ -888,6 +895,68 @@ export function TransactionsView() {
                   </div>
                 )}
               </div>
+
+              {form.type === 'debt_payment' && (
+                <div>
+                  <label className="mb-1 block text-xs" style={{ color: 'var(--color-text-tertiary)' }}>
+                    Destino del abono
+                  </label>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setForm((prev) => ({ ...prev, debt_payment_type: 'installment' }))
+                      }
+                      className="rounded-xl border px-3 py-2 text-left text-xs transition-colors"
+                      style={{
+                        borderColor:
+                          form.debt_payment_type === 'installment'
+                            ? 'var(--color-emerald)'
+                            : 'var(--color-border-primary)',
+                        backgroundColor:
+                          form.debt_payment_type === 'installment'
+                            ? 'var(--color-emerald-bg)'
+                            : 'var(--color-bg-tertiary)',
+                        color:
+                          form.debt_payment_type === 'installment'
+                            ? 'var(--color-emerald-text)'
+                            : 'var(--color-text-secondary)',
+                      }}
+                    >
+                      <span className="block font-semibold">Abono a la cuota</span>
+                      <span className="text-[10px] opacity-80">
+                        Descuenta la cuota mínima del mes
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setForm((prev) => ({ ...prev, debt_payment_type: 'capital' }))
+                      }
+                      className="rounded-xl border px-3 py-2 text-left text-xs transition-colors"
+                      style={{
+                        borderColor:
+                          form.debt_payment_type === 'capital'
+                            ? 'var(--color-cyan)'
+                            : 'var(--color-border-primary)',
+                        backgroundColor:
+                          form.debt_payment_type === 'capital'
+                            ? 'var(--color-cyan-bg)'
+                            : 'var(--color-bg-tertiary)',
+                        color:
+                          form.debt_payment_type === 'capital'
+                            ? 'var(--color-cyan-text)'
+                            : 'var(--color-text-secondary)',
+                      }}
+                    >
+                      <span className="block font-semibold">Abono a capital</span>
+                      <span className="text-[10px] opacity-80">
+                        Baja saldo sin afectar la cuota del mes
+                      </span>
+                    </button>
+                  </div>
+                </div>
+              )}
 
               {form.type === 'expense' && (
                 <label className="flex cursor-pointer items-center gap-2.5 rounded-xl border px-3 py-2.5 text-xs" style={{ borderColor: 'var(--color-border-primary)', backgroundColor: 'var(--color-bg-secondary)', color: 'var(--color-text-tertiary)' }}>

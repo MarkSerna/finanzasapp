@@ -1,7 +1,8 @@
 import { Capacitor } from '@capacitor/core'
 import { LocalNotifications } from '@capacitor/local-notifications'
-import type { CurrencyCode, Debt, ScheduledPayment } from '../types/database'
+import type { CurrencyCode, Debt, ScheduledPayment, Transaction } from '../types/database'
 import { formatCurrency } from '../utils/currency'
+import { getDebtCycleStatus } from '../utils/debtCycle'
 
 export type NotificationPermissionState = 'granted' | 'denied' | 'prompt' | 'unsupported'
 
@@ -101,10 +102,11 @@ function getNextDebtDueDate(dueDay: number, now = new Date()): Date {
 export function buildUpcomingReminders(params: {
   scheduledPayments: ScheduledPayment[]
   debts: Debt[]
+  transactions?: Transaction[]
   currency: CurrencyCode
   now?: Date
 }): ReminderItem[] {
-  const { scheduledPayments, debts, currency, now = new Date() } = params
+  const { scheduledPayments, debts, transactions = [], currency, now = new Date() } = params
   const items: ReminderItem[] = []
 
   const addPair = (
@@ -170,10 +172,12 @@ export function buildUpcomingReminders(params: {
 
   for (const debt of debts) {
     if (debt.status !== 'active' || debt.remaining_balance <= 0) continue
+    const cycle = getDebtCycleStatus(debt, transactions, now)
+    if (debt.minimum_payment > 0 && cycle.isInstallmentCovered) continue
     const dueDate = getNextDebtDueDate(debt.due_day, now)
     const amount =
       debt.minimum_payment > 0
-        ? Math.min(debt.minimum_payment, debt.remaining_balance)
+        ? cycle.remainingInstallment
         : debt.remaining_balance
     addPair(`debt:${debt.id}`, `Cuota ${debt.name}`, amount, dueDate)
   }
@@ -281,6 +285,7 @@ function clearWebTimers(): void {
 export async function syncPaymentReminders(params: {
   scheduledPayments: ScheduledPayment[]
   debts: Debt[]
+  transactions?: Transaction[]
   currency: CurrencyCode
   dailyReminder?: DailyReminderConfig
 }): Promise<{ scheduledCount: number; permission: NotificationPermissionState }> {

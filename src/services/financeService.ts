@@ -4,6 +4,7 @@ import type {
   Category,
   CategoryType,
   Debt,
+  DebtPaymentType,
   DebtStatus,
   FundType,
   HouseholdMember,
@@ -137,6 +138,7 @@ export async function saveDebt(
     rate_type: RateType
     minimum_payment: number
     due_day: number
+    allows_partial_installment?: boolean
     term_months?: number | null
     start_date?: string | null
     status?: DebtStatus
@@ -161,6 +163,10 @@ export async function saveDebt(
     rate_type: input.rate_type,
     minimum_payment: input.minimum_payment,
     due_day: Math.min(31, Math.max(1, Math.round(input.due_day))),
+    allows_partial_installment:
+      input.allows_partial_installment ??
+      existing?.allows_partial_installment ??
+      true,
     term_months: input.term_months ?? null,
     start_date: input.start_date || null,
     status: computedStatus,
@@ -221,6 +227,7 @@ export async function saveTransaction(
     member_id?: string | null
     category_id?: string | null
     debt_id?: string | null
+    debt_payment_type?: DebtPaymentType | null
     type: TransactionType
     fund_type?: FundType
     prima_period?: string | null
@@ -240,6 +247,10 @@ export async function saveTransaction(
     member_id: input.member_id ?? null,
     category_id: input.category_id ?? null,
     debt_id: input.debt_id ?? null,
+    debt_payment_type:
+      input.type === 'debt_payment'
+        ? (input.debt_payment_type ?? existing?.debt_payment_type ?? 'installment')
+        : null,
     type: input.type,
     fund_type: input.fund_type ?? 'salary',
     prima_period:
