@@ -23,11 +23,25 @@ const DEFAULT_MANIFEST_URL =
 export function getUpdateManifestUrl(): string {
   const custom = import.meta.env.VITE_UPDATE_MANIFEST_URL?.trim()
   if (custom) return custom
-  return DEFAULT_MANIFEST_URL
+  return isNativeAndroid() ? DEFAULT_MANIFEST_URL : '/releases/version.json'
 }
 
 export function isNativeAndroid(): boolean {
   return Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android'
+}
+
+export async function fetchLatestReleaseInfo(): Promise<{
+  release: RemoteReleaseInfo | null
+  error: string | null
+}> {
+  const res = await checkForAppUpdate()
+  if (res.remote) {
+    return { release: res.remote, error: null }
+  }
+  return {
+    release: null,
+    error: res.error ?? 'No hay una versión publicada disponible todavía.',
+  }
 }
 
 export async function checkForAppUpdate(): Promise<UpdateCheckResult> {

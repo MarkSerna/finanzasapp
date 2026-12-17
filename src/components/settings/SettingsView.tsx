@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   Clock,
   Coffee,
+  Copy,
   Database,
   Download,
   Loader2,
@@ -27,7 +28,10 @@ import { usePaymentReminders } from '../../hooks/usePaymentReminders'
 import { db } from '../../lib/db'
 import {
   checkForAppUpdate,
+  fetchLatestReleaseInfo,
+  isNativeAndroid,
   openApkUpdateUrl,
+  type RemoteReleaseInfo,
   type UpdateCheckResult,
 } from '../../services/appUpdater'
 import { clearLocalCacheForHousehold } from '../../services/syncEngine'
@@ -103,15 +107,48 @@ export function SettingsView() {
     type: 'success' | 'error'
     text: string
   } | null>(null)
+  const nativeAndroid = isNativeAndroid()
   const [clearingCache, setClearingCache] = useState(false)
   const [checkingUpdate, setCheckingUpdate] = useState(false)
   const [updateResult, setUpdateResult] = useState<UpdateCheckResult | null>(null)
+  const [latestRelease, setLatestRelease] = useState<RemoteReleaseInfo | null>(null)
+  const [loadingRelease, setLoadingRelease] = useState(false)
+  const [releaseError, setReleaseError] = useState<string | null>(null)
 
   const handleCheckUpdate = async () => {
     setCheckingUpdate(true)
     const res = await checkForAppUpdate()
     setUpdateResult(res)
     setCheckingUpdate(false)
+  }
+
+  useEffect(() => {
+    if (nativeAndroid || !isOnline) return
+    let cancelled = false
+    setLoadingRelease(true)
+    setReleaseError(null)
+    void fetchLatestReleaseInfo().then(({ release, error }) => {
+      if (cancelled) return
+      setLatestRelease(release)
+      setReleaseError(error)
+      setLoadingRelease(false)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [nativeAndroid, isOnline])
+
+  const handleCopyApkLink = async () => {
+    if (!latestRelease?.apkUrl) return
+    try {
+      await navigator.clipboard.writeText(latestRelease.apkUrl)
+      notifySuccess(
+        'Enlace copiado',
+        'Pégalo en tu celular o compártelo para descargar el APK.',
+      )
+    } catch {
+      notifyError('No se pudo copiar', 'Copia el enlace manualmente desde el navegador.')
+    }
   }
 
   useEffect(() => {
@@ -700,7 +737,7 @@ export function SettingsView() {
         </div>
       </section>
 
-      {/* 4. ACTUALIZACIONES DE LA APP ANDROID (VERCEL + GITHUB RELEASES) */}
+      {/* 4. APP MÓVIL ANDROID: DESCARGA EN WEB vs. ACTUALIZADOR EN APK NATIVA */}
       <section
         className="rounded-2xl border p-5"
         style={{
@@ -708,104 +745,205 @@ export function SettingsView() {
           backgroundColor: 'var(--color-bg-secondary)',
         }}
       >
-        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <Smartphone className="h-5 w-5" style={{ color: 'var(--color-emerald)' }} />
-            <h3
-              className="text-sm font-bold"
-              style={{ color: 'var(--color-text-primary)' }}
+        {nativeAndroid ? (
+          <>
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Smartphone className="h-5 w-5" style={{ color: 'var(--color-emerald)' }} />
+                <h3
+                  className="text-sm font-bold"
+                  style={{ color: 'var(--color-text-primary)' }}
+                >
+                  Actualizaciones de la App (Android APK)
+                </h3>
+              </div>
+              <span
+                className="rounded-full border px-2.5 py-0.5 text-[11px] font-semibold"
+                style={{
+                  borderColor: 'var(--color-border-primary)',
+                  backgroundColor: 'var(--color-bg-tertiary)',
+                  color: 'var(--color-text-secondary)',
+                }}
+              >
+                Versión instalada: v{APP_VERSION_NAME} (build {APP_VERSION_CODE})
+              </span>
+            </div>
+
+            <p
+              className="mb-4 text-xs"
+              style={{ color: 'var(--color-text-tertiary)' }}
             >
-              Actualizaciones de la App (Android APK)
-            </h3>
-          </div>
-          <span
-            className="rounded-full border px-2.5 py-0.5 text-[11px] font-semibold"
-            style={{
-              borderColor: 'var(--color-border-primary)',
-              backgroundColor: 'var(--color-bg-tertiary)',
-              color: 'var(--color-text-secondary)',
-            }}
-          >
-            Versión actual: v{APP_VERSION_NAME} (build {APP_VERSION_CODE})
-          </span>
-        </div>
+              La APK comprueba automáticamente al abrir si hay una nueva versión publicada para descargarla e instalarla sin perder tus datos.
+            </p>
 
-        <p
-          className="mb-4 text-xs"
-          style={{ color: 'var(--color-text-tertiary)' }}
-        >
-          La APK comprueba automáticamente al abrir si hay una nueva versión publicada en Vercel + GitHub Releases para descargarla e instalarla sin perder tus datos.
-        </p>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                disabled={checkingUpdate || !isOnline}
+                onClick={() => void handleCheckUpdate()}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-500 px-3.5 py-2 text-xs font-semibold text-slate-950 transition-colors hover:bg-emerald-400 disabled:opacity-50"
+              >
+                {checkingUpdate ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <RefreshCw className="h-4 w-4" />
+                )}
+                Buscar actualizaciones
+              </button>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            disabled={checkingUpdate || !isOnline}
-            onClick={() => void handleCheckUpdate()}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-500 px-3.5 py-2 text-xs font-semibold text-slate-950 transition-colors hover:bg-emerald-400 disabled:opacity-50"
-          >
-            {checkingUpdate ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : (
-              <RefreshCw className="h-4 w-4" />
-            )}
-            Buscar actualizaciones
-          </button>
+              {updateResult?.status === 'update_available' && updateResult.remote && (
+                <button
+                  type="button"
+                  onClick={() => openApkUpdateUrl(updateResult.remote!.apkUrl)}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-cyan-500 px-3.5 py-2 text-xs font-semibold text-slate-950 transition-colors hover:bg-cyan-400"
+                >
+                  <Download className="h-4 w-4" />
+                  Descargar v{updateResult.remote.versionName} (.apk)
+                </button>
+              )}
+            </div>
 
-          {updateResult?.status === 'update_available' && updateResult.remote && (
-            <button
-              type="button"
-              onClick={() => openApkUpdateUrl(updateResult.remote!.apkUrl)}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-cyan-500 px-3.5 py-2 text-xs font-semibold text-slate-950 transition-colors hover:bg-cyan-400"
-            >
-              <Download className="h-4 w-4" />
-              Descargar v{updateResult.remote.versionName} (.apk)
-            </button>
-          )}
-        </div>
-
-        {updateResult && (
-          <div
-            className="mt-3 rounded-xl border px-3.5 py-2.5 text-xs"
-            style={{
-              borderColor:
-                updateResult.status === 'update_available'
-                  ? 'var(--color-cyan-light)'
-                  : updateResult.status === 'error'
-                    ? 'var(--color-rose-light)'
-                    : 'var(--color-emerald-light)',
-              backgroundColor:
-                updateResult.status === 'update_available'
-                  ? 'var(--color-cyan-bg)'
-                  : updateResult.status === 'error'
-                    ? 'var(--color-rose-bg)'
-                    : 'var(--color-emerald-bg)',
-              color:
-                updateResult.status === 'update_available'
-                  ? 'var(--color-cyan-text)'
-                  : updateResult.status === 'error'
-                    ? 'var(--color-rose-text)'
-                    : 'var(--color-emerald-text)',
-            }}
-          >
-            {updateResult.status === 'update_available' && updateResult.remote ? (
-              <div>
-                <p className="font-semibold">
-                  ¡Nueva versión disponible: v{updateResult.remote.versionName} (build{' '}
-                  {updateResult.remote.versionCode})!
-                </p>
-                {updateResult.remote.notes && (
-                  <p className="mt-1 opacity-90">{updateResult.remote.notes}</p>
+            {updateResult && (
+              <div
+                className="mt-3 rounded-xl border px-3.5 py-2.5 text-xs"
+                style={{
+                  borderColor:
+                    updateResult.status === 'update_available'
+                      ? 'var(--color-cyan-light)'
+                      : updateResult.status === 'error'
+                        ? 'var(--color-rose-light)'
+                        : 'var(--color-emerald-light)',
+                  backgroundColor:
+                    updateResult.status === 'update_available'
+                      ? 'var(--color-cyan-bg)'
+                      : updateResult.status === 'error'
+                        ? 'var(--color-rose-bg)'
+                        : 'var(--color-emerald-bg)',
+                  color:
+                    updateResult.status === 'update_available'
+                      ? 'var(--color-cyan-text)'
+                      : updateResult.status === 'error'
+                        ? 'var(--color-rose-text)'
+                        : 'var(--color-emerald-text)',
+                }}
+              >
+                {updateResult.status === 'update_available' && updateResult.remote ? (
+                  <div>
+                    <p className="font-semibold">
+                      ¡Nueva versión disponible: v{updateResult.remote.versionName} (build{' '}
+                      {updateResult.remote.versionCode})!
+                    </p>
+                    {updateResult.remote.notes && (
+                      <p className="mt-1 opacity-90">{updateResult.remote.notes}</p>
+                    )}
+                  </div>
+                ) : updateResult.status === 'up_to_date' ? (
+                  <span>Tu app está actualizada en la última versión disponible.</span>
+                ) : updateResult.status === 'not_configured' ? (
+                  <span>No se encontró la URL de actualizaciones.</span>
+                ) : (
+                  <span>No se pudo comprobar actualizaciones: {updateResult.error}</span>
                 )}
               </div>
-            ) : updateResult.status === 'up_to_date' ? (
-              <span>Tu app está actualizada en la última versión disponible.</span>
-            ) : updateResult.status === 'not_configured' ? (
-              <span>Configura Supabase para habilitar la búsqueda de actualizaciones.</span>
-            ) : (
-              <span>No se pudo comprobar actualizaciones: {updateResult.error}</span>
             )}
-          </div>
+          </>
+        ) : (
+          <>
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Smartphone className="h-5 w-5" style={{ color: 'var(--color-emerald)' }} />
+                <h3
+                  className="text-sm font-bold"
+                  style={{ color: 'var(--color-text-primary)' }}
+                >
+                  App Móvil para Android (APK)
+                </h3>
+              </div>
+              <span
+                className="rounded-full border px-2.5 py-0.5 text-[11px] font-semibold"
+                style={{
+                  borderColor: 'var(--color-border-primary)',
+                  backgroundColor: 'var(--color-bg-tertiary)',
+                  color: 'var(--color-text-secondary)',
+                }}
+              >
+                {loadingRelease
+                  ? 'Consultando última versión...'
+                  : latestRelease
+                    ? `Última versión: v${latestRelease.versionName}`
+                    : `Versión web: v${APP_VERSION_NAME}`}
+              </span>
+            </div>
+
+            <p
+              className="mb-3 text-xs"
+              style={{ color: 'var(--color-text-tertiary)' }}
+            >
+              Descarga la versión más reciente de FinanzasApp para tu celular Android. Si ya la tienes instalada, puedes instalarla encima sin perder tus datos ni tu sesión.
+            </p>
+
+            {latestRelease?.notes && (
+              <div
+                className="mb-3.5 rounded-xl border px-3.5 py-2.5 text-xs"
+                style={{
+                  borderColor: 'var(--color-border-primary)',
+                  backgroundColor: 'var(--color-bg-tertiary)',
+                  color: 'var(--color-text-secondary)',
+                }}
+              >
+                <p className="font-semibold" style={{ color: 'var(--color-text-primary)' }}>
+                  Novedades v{latestRelease.versionName}:
+                </p>
+                <p className="mt-0.5">{latestRelease.notes}</p>
+              </div>
+            )}
+
+            {!isOnline ? (
+              <p className="text-xs" style={{ color: 'var(--color-amber-text)' }}>
+                Conéctate a internet para consultar y descargar la última APK de Android.
+              </p>
+            ) : releaseError ? (
+              <p className="text-xs" style={{ color: 'var(--color-rose-text)' }}>
+                No se pudo obtener el enlace del APK: {releaseError}
+              </p>
+            ) : (
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={loadingRelease || !latestRelease?.apkUrl}
+                  onClick={() =>
+                    latestRelease && openApkUpdateUrl(latestRelease.apkUrl)
+                  }
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-500 px-3.5 py-2 text-xs font-semibold text-slate-950 transition-colors hover:bg-emerald-400 disabled:opacity-50"
+                >
+                  {loadingRelease ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <Download className="h-4 w-4" />
+                  )}
+                  {latestRelease
+                    ? `Descargar última APK (v${latestRelease.versionName})`
+                    : 'Descargar última APK'}
+                </button>
+
+                {latestRelease?.apkUrl && (
+                  <button
+                    type="button"
+                    onClick={() => void handleCopyApkLink()}
+                    className="inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold transition-colors"
+                    style={{
+                      borderColor: 'var(--color-border-primary)',
+                      backgroundColor: 'var(--color-bg-tertiary)',
+                      color: 'var(--color-text-primary)',
+                    }}
+                  >
+                    <Copy className="h-3.5 w-3.5" />
+                    Copiar enlace
+                  </button>
+                )}
+              </div>
+            )}
+          </>
         )}
       </section>
     </div>
