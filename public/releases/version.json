@@ -1,7 +1,7 @@
 {
-  "versionCode": 2,
-  "versionName": "1.0.1",
-  "releasedAt": "2026-12-16T16:44:13.357Z",
-  "notes": "Nuevas mejoras y correcciones",
-  "apkUrl": "https://github.com/MarkSerna/finanzasapp/releases/download/v1.0.1/finanzasapp-v1.0.1.apk"
+  "versionCode": 3,
+  "versionName": "1.0.2",
+  "releasedAt": "2026-12-17T15:25:32.074Z",
+  "notes": "Mejoras en pagos deudas",
+  "apkUrl": "https://github.com/MarkSerna/finanzasapp/releases/download/v1.0.2/finanzasapp-v1.0.2.apk"
 }
