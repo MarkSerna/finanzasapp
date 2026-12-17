@@ -84,20 +84,24 @@ export function PrimaAndScheduledView() {
   const [filter, setFilter] = useState<ScheduleFilter>('all')
   const [primaPeriod, setPrimaPeriod] = useState(getCurrentPrimaPeriod())
 
-  const transactions =
+  const allTransactions =
     useLiveQuery(
       () =>
         householdId
           ? db.transactions
               .where('household_id')
               .equals(householdId)
-              .filter((t) => t.fund_type === 'prima')
               .reverse()
               .sortBy('transaction_date')
           : [],
       [householdId],
       [],
     ) ?? []
+
+  const transactions = useMemo(
+    () => allTransactions.filter((t) => t.fund_type === 'prima'),
+    [allTransactions],
+  )
 
   const scheduled =
     useLiveQuery(
@@ -364,7 +368,7 @@ export function PrimaAndScheduledView() {
     if (!Number.isFinite(parsed) || parsed <= 0) return
 
     const balanceCheck = validateSufficientBalance({
-      transactions,
+      transactions: allTransactions,
       fundType: payingItem.fund_type,
       transactionDate: getTodayIso(),
       primaPeriod: payingItem.fund_type === 'prima' ? primaPeriod : null,
